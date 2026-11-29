@@ -9,11 +9,11 @@ The host's shared capacity pool (100 units) that governs how many managed tasks 
 _Avoid_: Limit, quota, cap
 
 **Weight**:
-The portion of the host's Budget (1–100) claimed by a managed task (`light` = 25, `medium` = 50, `heavy` = 100).
+The portion of the host's Budget (1–100) claimed by a managed task (`light` = 25, `medium` = 50, `heavy` = 100). When omitted on `bque run`, scales automatically from host CPU and RAM capacity while still allowing a single running task to use 100% CPU via soft-cap.
 _Avoid_: Slots, cost, priority
 
 **Scope**:
-An optional mutual-exclusion key that serializes tasks sharing a resource (such as a build directory) regardless of Budget or Yielding state.
+A mutual-exclusion key that serializes tasks sharing a resource (such as a repository or shared `CARGO_TARGET_DIR`) regardless of Budget or Yielding state; derived automatically from `CARGO_TARGET_DIR`, git common directory, or `cwd` unless `--scope` or `--no-scope` is passed.
 _Avoid_: Lock group, namespace, lane
 
 **Backfill**:

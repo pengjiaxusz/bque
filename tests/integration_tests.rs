@@ -415,6 +415,7 @@ fn test_concurrent_runs_are_serialized() {
         .cmd()
         .args([
             "run",
+            "--no-scope",
             "--no-governor",
             "--timeout",
             "10",
@@ -787,6 +788,7 @@ fn test_light_weight_tasks_run_concurrently() {
             "run",
             "--weight",
             "light",
+            "--no-scope",
             "--no-governor",
             "--",
             "sh",
@@ -801,6 +803,7 @@ fn test_light_weight_tasks_run_concurrently() {
             "run",
             "--weight",
             "light",
+            "--no-scope",
             "--no-governor",
             "--",
             "sh",
@@ -835,6 +838,7 @@ fn test_yielding_admits_queued_heavy_waiter() {
         .cmd()
         .args([
             "run",
+            "--no-scope",
             "--no-governor",
             "--yield-after",
             "2",
