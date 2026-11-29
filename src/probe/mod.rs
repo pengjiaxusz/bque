@@ -38,6 +38,8 @@ pub struct HostProbe {
     pub disk_free_gb: f64,
     pub tier: ResourceTier,
     pub recommended_build_jobs: usize,
+    pub default_concurrent_slots: usize,
+    pub default_weight: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +73,23 @@ pub fn recommend_build_jobs(logical_cores: usize, total_ram_mb: u64, tier: Resou
     core_target.min(mem_cap).max(1)
 }
 
+/// Compute the default number of concurrent builds allowed on this host
+/// based on logical CPU cores and total RAM, with no arbitrary upper cap.
+pub fn recommend_default_slots(logical_cores: usize, total_ram_mb: u64, tier: ResourceTier) -> usize {
+    if tier == ResourceTier::Light {
+        return 1;
+    }
+    let core_slots = (logical_cores / 4).max(1);
+    let ram_slots = ((total_ram_mb / 8_192) as usize).max(1);
+    core_slots.min(ram_slots).max(1)
+}
+
+/// Convert a default slot count into a per-task weight within the 100-unit budget pool.
+pub fn default_weight_for_slots(slots: usize) -> u32 {
+    let s = slots.max(1) as u32;
+    (100 / s).max(1)
+}
+
 /// Collect a complete cross-platform host resource profile.
 pub fn probe_host(path: Option<&Path>) -> Result<HostProbe> {
     let logical_cores = std::thread::available_parallelism()
@@ -80,6 +99,8 @@ pub fn probe_host(path: Option<&Path>) -> Result<HostProbe> {
     let (disk_path, disk_free_gb) = query_disk_free_gb(path)?;
     let tier = classify_tier(logical_cores, mem.total_ram_mb, mem.swap_total_mb);
     let recommended_build_jobs = recommend_build_jobs(logical_cores, mem.total_ram_mb, tier);
+    let default_concurrent_slots = recommend_default_slots(logical_cores, mem.total_ram_mb, tier);
+    let default_weight = default_weight_for_slots(default_concurrent_slots);
 
     Ok(HostProbe {
         os: std::env::consts::OS.to_string(),
@@ -93,6 +114,8 @@ pub fn probe_host(path: Option<&Path>) -> Result<HostProbe> {
         disk_free_gb,
         tier,
         recommended_build_jobs,
+        default_concurrent_slots,
+        default_weight,
     })
 }
 
@@ -147,7 +170,8 @@ pub fn format_probe_summary(probe: &HostProbe, theme: &ColorTheme) -> String {
          \x20 Memory (RAM):     {} MB total ({} MB available)\n\
          \x20 Swap:             {}\n\
          \x20 Disk Free:        {:.2} GB ({})\n\
-         \x20 Recommended Jobs: {}",
+         \x20 Recommended Jobs: {}\n\
+         \x20 Default Slots:    {} (weight {})",
         theme.badge_bque(),
         probe.os,
         probe.arch,
@@ -159,6 +183,8 @@ pub fn format_probe_summary(probe: &HostProbe, theme: &ColorTheme) -> String {
         probe.disk_free_gb,
         probe.disk_path,
         probe.recommended_build_jobs,
+        probe.default_concurrent_slots,
+        probe.default_weight,
     )
 }
 
@@ -455,6 +481,8 @@ SwapFree:              0 kB
             disk_free_gb: 25.5,
             tier: ResourceTier::Light,
             recommended_build_jobs: 2,
+            default_concurrent_slots: 1,
+            default_weight: 100,
         };
 
         assert!(evaluate_preflight(&probe, None, None).is_empty());
@@ -479,5 +507,27 @@ SwapFree:              0 kB
         assert!(probe.total_ram_mb > 0);
         assert!(probe.recommended_build_jobs >= 1);
         assert!(!probe.disk_path.is_empty());
+    }
+
+    #[test]
+    fn test_recommend_default_slots_and_weights() {
+        // Light tier stays serial
+        assert_eq!(recommend_default_slots(4, 32_768, ResourceTier::Light), 1);
+        assert_eq!(default_weight_for_slots(1), 100);
+
+        // 8T / 32GB -> 2 slots (weight 50)
+        assert_eq!(recommend_default_slots(8, 32_768, ResourceTier::Standard), 2);
+        assert_eq!(default_weight_for_slots(2), 50);
+
+        // 20T / 16GB -> capped by RAM to 2 slots (weight 50)
+        assert_eq!(recommend_default_slots(20, 16_384, ResourceTier::Standard), 2);
+
+        // 20T / 32GB -> 4 slots (weight 25)
+        assert_eq!(recommend_default_slots(20, 32_768, ResourceTier::Heavy), 4);
+        assert_eq!(default_weight_for_slots(4), 25);
+
+        // 64T / 128GB -> 16 slots (weight 6), no arbitrary upper cap
+        assert_eq!(recommend_default_slots(64, 131_072, ResourceTier::Heavy), 16);
+        assert_eq!(default_weight_for_slots(16), 6);
     }
 }

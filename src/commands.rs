@@ -2,7 +2,10 @@ use crate::cli::{
     CleanArgs, DEFAULT_STALL_TIMEOUT_SECS, LowResourcePolicy, PauseArgs, ProbeArgs, RunArgs,
     STALL_TIMEOUT_ENV, StatusArgs,
 };
-use crate::governor::{ActivityGovernorConfig, GovernorWorker, evaluate_target_cpu_rate};
+use crate::governor::{
+    ActivityGovernorConfig, GovernorWorker, evaluate_target_cpu_rate,
+    activity::sample_system_cpu_load,
+};
 use crate::job::{
     CpuTopology, JobObject, ProcessFreezer, apply_process_affinity, apply_process_priority,
 };
@@ -11,17 +14,20 @@ use crate::probe::{evaluate_preflight, format_probe_summary, probe_host};
 use crate::runner::{MonitorConfig, execute_child_command, execute_child_command_monitored};
 use crate::state::process::ProcessIdentity;
 use crate::state::{
-    LockState, PauseState, StateStorage, TaskState, WaiterState, is_pid_alive,
+    ActivityState, LockState, PauseState, StateStorage, TaskState, WaiterState, is_pid_alive,
     storage::WAITER_HEARTBEAT_INTERVAL,
 };
 use crate::ui::{ColorTheme, LiveProgressReporter, render_full_dashboard};
 use anyhow::{Result, anyhow};
 use chrono::Utc;
 use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const PREFLIGHT_DENIED_EXIT_CODE: i32 = 2;
+const AUTO_PARALLEL_MAX_HOST_CPU: f64 = 0.70;
 
 pub fn handle_probe(args: ProbeArgs) -> Result<()> {
     let profile = probe_host(args.path.as_deref())?;
@@ -112,6 +118,17 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         crate::governor::activity::evaluate_target_cpu_rate_excluding(&config, bque_cpu)
     };
 
+    let effective_weight = args
+        .weight
+        .unwrap_or_else(|| resolve_default_weight(args.cwd.as_deref()));
+    let effective_scope = if args.no_scope {
+        None
+    } else if args.scope.is_some() {
+        args.scope.clone()
+    } else {
+        resolve_auto_scope(args.cwd.as_deref())
+    };
+
     if args.observer {
         let obs_state = LockState::record(
             my_pid,
@@ -129,8 +146,8 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
             args.command.join(" "),
             desc.clone(),
             current_dir_str.clone(),
-            args.weight,
-            args.scope.clone(),
+            effective_weight,
+            effective_scope.clone(),
         );
         storage.register_waiter(&waiter)?;
         let _waiter_guard = WaiterCleanupGuard {
@@ -158,6 +175,14 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
                 ));
             }
 
+            let cpu_headroom_ok = if args.weight.is_none() {
+                sample_system_cpu_load(Duration::from_millis(80))
+                    .map(|load| load < AUTO_PARALLEL_MAX_HOST_CPU)
+                    .unwrap_or(true)
+            } else {
+                true
+            };
+
             let admitted = if let Ok(_coord) =
                 coord_mutex.acquire_with_progress(Duration::from_millis(500), |_| Ok(()))
             {
@@ -168,7 +193,14 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
                     last_heartbeat = Instant::now();
                 }
 
-                if storage.can_admit(my_pid, args.weight, args.scope.as_deref())? {
+                let has_busy_active = storage
+                    .list_active_tasks()
+                    .map(|tasks| tasks.iter().any(|t| t.activity_state == ActivityState::Active))
+                    .unwrap_or(false);
+
+                if (cpu_headroom_ok || !has_busy_active)
+                    && storage.can_admit(my_pid, effective_weight, effective_scope.as_deref())?
+                {
                     let mut task_state = TaskState::record(
                         my_pid,
                         args.command.join(" "),
@@ -176,8 +208,8 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
                         current_dir_str.clone(),
                         format!("{:?}", args.priority),
                         target_rate,
-                        args.weight,
-                        args.scope.clone(),
+                        effective_weight,
+                        effective_scope.clone(),
                     );
                     task_state.stall_timeout_secs = effective_stall_timeout;
                     storage.register_task(&task_state)?;
@@ -263,7 +295,7 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
                 job.clone(),
                 storage.clone(),
                 my_pid,
-                args.weight,
+                effective_weight,
                 args.observer,
                 target_rate,
                 args.hard_cap,
@@ -473,6 +505,68 @@ fn _keep_evaluate_import() {
     let _ = evaluate_target_cpu_rate;
 }
 
+
+fn resolve_default_weight(cwd: Option<&Path>) -> u32 {
+    probe_host(cwd).map(|p| p.default_weight).unwrap_or(100)
+}
+
+fn normalize_scope_path(path: &Path) -> String {
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let raw = resolved.to_string_lossy();
+    let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    if cfg!(windows) {
+        stripped.to_ascii_lowercase()
+    } else {
+        stripped.to_string()
+    }
+}
+
+fn resolve_auto_scope_with_target_dir(
+    cwd: Option<&Path>,
+    cargo_target_dir: Option<&str>,
+) -> Option<String> {
+    let base_dir: PathBuf = match cwd {
+        Some(p) => p.to_path_buf(),
+        None => std::env::current_dir().ok()?,
+    };
+
+    if let Some(target_dir) = cargo_target_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = Path::new(target_dir);
+        let full = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            base_dir.join(p)
+        };
+        return Some(format!("target:{}", normalize_scope_path(&full)));
+    }
+
+    if let Ok(out) = Command::new("git")
+        .arg("-C")
+        .arg(&base_dir)
+        .args(["rev-parse", "--git-common-dir"])
+        .output()
+        && out.status.success()
+    {
+        let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !raw.is_empty() {
+            let p = Path::new(&raw);
+            let full = if p.is_absolute() {
+                p.to_path_buf()
+            } else {
+                base_dir.join(p)
+            };
+            return Some(format!("git:{}", normalize_scope_path(&full)));
+        }
+    }
+
+    Some(format!("cwd:{}", normalize_scope_path(&base_dir)))
+}
+
+fn resolve_auto_scope(cwd: Option<&Path>) -> Option<String> {
+    let target_dir = std::env::var("CARGO_TARGET_DIR").ok();
+    resolve_auto_scope_with_target_dir(cwd, target_dir.as_deref())
+}
+
 /// Resolve the effective stall timeout in seconds.
 ///
 /// Precedence for non-observer tasks: CLI `--stall-timeout` > `BQUE_STALL_TIMEOUT` > `300s`.
@@ -543,5 +637,19 @@ mod stall_timeout_tests {
         );
         assert_eq!(resolve_stall_timeout(None, true, Some("60"), &theme), None);
         assert_eq!(resolve_stall_timeout(Some(60), true, None, &theme), None);
+    }
+
+    #[test]
+    fn auto_scope_prefers_cargo_target_dir_and_falls_back() {
+        let tmp = std::env::temp_dir();
+        let scope = resolve_auto_scope_with_target_dir(Some(&tmp), Some("shared_target"))
+            .expect("target scope");
+        assert!(scope.starts_with("target:"), "got {scope}");
+
+        let fallback = resolve_auto_scope_with_target_dir(Some(&tmp), None).expect("fallback");
+        assert!(
+            fallback.starts_with("cwd:") || fallback.starts_with("git:"),
+            "got {fallback}"
+        );
     }
 }

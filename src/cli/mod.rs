@@ -102,13 +102,19 @@ pub struct RunArgs {
     #[arg(short = 'p', long, value_enum, default_value = "idle")]
     pub priority: PriorityArg,
 
-    /// Budget weight claimed from the 100-unit host pool (1-100, or light/medium/heavy)
-    #[arg(short = 'w', long, default_value = "heavy", value_parser = parse_weight)]
-    pub weight: u32,
+    /// Budget weight claimed from the 100-unit host pool (1-100, or light/medium/heavy).
+    /// When omitted, scales automatically with host CPU and RAM capacity.
+    #[arg(short = 'w', long, value_parser = parse_weight)]
+    pub weight: Option<u32>,
 
-    /// Optional mutual-exclusion scope key (never overlaps even when Yielding)
+    /// Optional mutual-exclusion scope key (never overlaps even when Yielding).
+    /// When omitted, derived automatically from CARGO_TARGET_DIR, git common dir, or cwd.
     #[arg(long)]
     pub scope: Option<String>,
+
+    /// Disable automatic per-repo / per-target mutual-exclusion scope
+    #[arg(long, default_value_t = false)]
+    pub no_scope: bool,
 
     /// Seconds of sustained low CPU (<5%) before yielding budget to queued waiters
     #[arg(long, default_value_t = 10)]
