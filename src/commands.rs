@@ -1,4 +1,7 @@
-use crate::cli::{CleanArgs, LowResourcePolicy, PauseArgs, ProbeArgs, RunArgs, StatusArgs};
+use crate::cli::{
+    CleanArgs, DEFAULT_STALL_TIMEOUT_SECS, LowResourcePolicy, PauseArgs, ProbeArgs, RunArgs,
+    STALL_TIMEOUT_ENV, StatusArgs,
+};
 use crate::governor::{ActivityGovernorConfig, GovernorWorker, evaluate_target_cpu_rate};
 use crate::job::{
     CpuTopology, JobObject, ProcessFreezer, apply_process_affinity, apply_process_priority,
@@ -39,6 +42,13 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
     }
 
     let theme = ColorTheme::new();
+    let stall_env = std::env::var(STALL_TIMEOUT_ENV).ok();
+    let effective_stall_timeout = resolve_stall_timeout(
+        args.stall_timeout,
+        args.observer,
+        stall_env.as_deref(),
+        &theme,
+    );
 
     if args.min_cores.is_some() || args.min_ram_mb.is_some() {
         let profile = probe_host(args.cwd.as_deref())?;
@@ -159,7 +169,7 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
                 }
 
                 if storage.can_admit(my_pid, args.weight, args.scope.as_deref())? {
-                    let task_state = TaskState::record(
+                    let mut task_state = TaskState::record(
                         my_pid,
                         args.command.join(" "),
                         desc.clone(),
@@ -169,6 +179,7 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
                         args.weight,
                         args.scope.clone(),
                     );
+                    task_state.stall_timeout_secs = effective_stall_timeout;
                     storage.register_task(&task_state)?;
                     let _ = storage.unregister_waiter(my_pid);
                     true
@@ -276,7 +287,7 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         } else {
             Some(args.yield_after)
         },
-        stall_timeout_secs: args.stall_timeout,
+        stall_timeout_secs: effective_stall_timeout,
         max_duration_secs: args.max_duration,
     };
 
@@ -460,4 +471,77 @@ pub fn handle_clean(args: CleanArgs) -> Result<()> {
 #[allow(dead_code)]
 fn _keep_evaluate_import() {
     let _ = evaluate_target_cpu_rate;
+}
+
+/// Resolve the effective stall timeout in seconds.
+///
+/// Precedence for non-observer tasks: CLI `--stall-timeout` > `BQUE_STALL_TIMEOUT` > `300s`.
+/// A value of `0` disables the stall watchdog (`None`). Observer tasks always return `None`.
+pub fn resolve_stall_timeout(
+    cli_value: Option<u64>,
+    observer: bool,
+    env_override: Option<&str>,
+    theme: &ColorTheme,
+) -> Option<u64> {
+    if observer {
+        if cli_value.is_some() {
+            eprintln!(
+                "{} Warning: --stall-timeout is ignored in --observer mode.",
+                theme.badge_bque()
+            );
+        }
+        return None;
+    }
+
+    if let Some(val) = cli_value {
+        return if val == 0 { None } else { Some(val) };
+    }
+
+    if let Some(raw) = env_override {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            match trimmed.parse::<u64>() {
+                Ok(0) => return None,
+                Ok(val) => return Some(val),
+                Err(_) => {
+                    eprintln!(
+                        "{} Warning: Invalid {}='{}'; falling back to default {}s.",
+                        theme.badge_bque(),
+                        STALL_TIMEOUT_ENV,
+                        raw,
+                        DEFAULT_STALL_TIMEOUT_SECS
+                    );
+                }
+            }
+        }
+    }
+
+    Some(DEFAULT_STALL_TIMEOUT_SECS)
+}
+
+#[cfg(test)]
+mod stall_timeout_tests {
+    use super::*;
+
+    #[test]
+    fn resolves_default_zero_env_and_observer() {
+        let theme = ColorTheme::new();
+        assert_eq!(resolve_stall_timeout(None, false, None, &theme), Some(300));
+        assert_eq!(resolve_stall_timeout(Some(0), false, None, &theme), None);
+        assert_eq!(
+            resolve_stall_timeout(Some(45), false, Some("99"), &theme),
+            Some(45)
+        );
+        assert_eq!(
+            resolve_stall_timeout(None, false, Some("120"), &theme),
+            Some(120)
+        );
+        assert_eq!(resolve_stall_timeout(None, false, Some("0"), &theme), None);
+        assert_eq!(
+            resolve_stall_timeout(None, false, Some("bad"), &theme),
+            Some(300)
+        );
+        assert_eq!(resolve_stall_timeout(None, true, Some("60"), &theme), None);
+        assert_eq!(resolve_stall_timeout(Some(60), true, None, &theme), None);
+    }
 }

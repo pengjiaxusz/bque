@@ -152,6 +152,11 @@ pub fn render_full_dashboard(
             if let Some(scope) = &task.scope {
                 meta.insert(1, format!("scope={}", scope));
             }
+            if task.stall_secs > 0
+                && let Some(limit) = task.stall_timeout_secs
+            {
+                meta.push(format!("stall {}/{}s", task.stall_secs, limit));
+            }
             body_lines.push(meta_line(theme, &meta));
             if elapsed >= LONG_HOLD_HINT_SECS {
                 body_lines.push(format!(

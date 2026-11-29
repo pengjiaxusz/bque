@@ -981,3 +981,149 @@ fn test_max_duration_terminates_long_task_with_124() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn test_stall_timeout_env_override_and_zero_disable() {
+    let harness = Harness::new("stall_env_zero");
+    let sh_short = if cfg!(windows) {
+        shell_args("ping -n 4 127.0.0.1 > nul")
+    } else {
+        shell_args("sleep 3")
+    };
+    let sh_long = if cfg!(windows) {
+        shell_args("ping -n 20 127.0.0.1 > nul")
+    } else {
+        shell_args("sleep 20")
+    };
+
+    // Explicit --stall-timeout 0 disables the watchdog even when BQUE_STALL_TIMEOUT=1.
+    let ok_out = harness
+        .cmd()
+        .env("BQUE_STALL_TIMEOUT", "1")
+        .args(["run", "--no-governor", "--stall-timeout", "0", "--"])
+        .args(sh_short)
+        .output()
+        .expect("run with stall-timeout 0");
+    assert!(
+        ok_out.status.success(),
+        "--stall-timeout 0 must disable stall watchdog; stderr: {}",
+        String::from_utf8_lossy(&ok_out.stderr)
+    );
+
+    // Without CLI flag, BQUE_STALL_TIMEOUT=2 terminates the hung task with 124.
+    let kill_out = harness
+        .cmd()
+        .env("BQUE_STALL_TIMEOUT", "2")
+        .args(["run", "--no-governor", "--"])
+        .args(sh_long)
+        .output()
+        .expect("run with BQUE_STALL_TIMEOUT=2");
+    assert_eq!(
+        kill_out.status.code(),
+        Some(124),
+        "BQUE_STALL_TIMEOUT=2 must exit 124; stderr: {}",
+        String::from_utf8_lossy(&kill_out.stderr)
+    );
+}
+
+#[test]
+fn test_observer_ignores_stall_timeout() {
+    let harness = Harness::new("observer_stall_exempt");
+    let sh = if cfg!(windows) {
+        shell_args("ping -n 4 127.0.0.1 > nul")
+    } else {
+        shell_args("sleep 3")
+    };
+    let output = harness
+        .cmd()
+        .args([
+            "run",
+            "--observer",
+            "--no-governor",
+            "--stall-timeout",
+            "1",
+            "--",
+        ])
+        .args(sh)
+        .output()
+        .expect("run observer with stall-timeout");
+
+    assert!(
+        output.status.success(),
+        "observer must not be killed by --stall-timeout; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("--stall-timeout is ignored in --observer mode"),
+        "expected warning when passing --stall-timeout with --observer; got: {stderr}"
+    );
+}
+
+#[test]
+fn test_pause_state_pauses_stall_watchdog_and_status_reports_fields() {
+    let harness = Harness::new("stall_freeze_pause");
+    let sh = if cfg!(windows) {
+        shell_args("ping -n 5 127.0.0.1 > nul")
+    } else {
+        shell_args("sleep 4")
+    };
+
+    // Put a synthetic pause_state.json in place using our own PID so reap() keeps it alive.
+    let pause_json = serde_json::json!({
+        "paused_by_pid": std::process::id(),
+        "paused_at": chrono::Utc::now().to_rfc3339(),
+        "reason": "test freeze",
+        "frozen_identities": [],
+        "keep_observers": false
+    });
+    std::fs::write(
+        harness.state_path("pause_state.json"),
+        serde_json::to_string_pretty(&pause_json).unwrap(),
+    )
+    .unwrap();
+
+    // Launch a task that would otherwise hit stall_timeout=2, wait 3s, then remove pause_state.json.
+    // Because we can't admit while pause_state.json exists, write pause_state.json AFTER admission.
+    std::fs::remove_file(harness.state_path("pause_state.json")).unwrap();
+
+    let mut child = harness
+        .cmd()
+        .args(["run", "--no-governor", "--stall-timeout", "2", "--"])
+        .args(sh)
+        .spawn()
+        .expect("spawn task");
+
+    // Wait for task admission.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let st = harness.status_json();
+        if st["active_tasks"].as_array().is_some_and(|a| !a.is_empty()) {
+            assert_eq!(
+                st["active_tasks"][0]["stall_timeout_secs"].as_u64(),
+                Some(2)
+            );
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "task did not admit in time"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    // Simulate host freeze while the task is running.
+    std::fs::write(
+        harness.state_path("pause_state.json"),
+        serde_json::to_string_pretty(&pause_json).unwrap(),
+    )
+    .unwrap();
+
+    let status = child.wait().expect("wait child");
+    let _ = std::fs::remove_file(harness.state_path("pause_state.json"));
+    assert!(
+        status.success(),
+        "task must not be killed by stall watchdog while host is frozen; exit: {:?}",
+        status.code()
+    );
+}

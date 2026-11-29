@@ -77,6 +77,10 @@ pub struct TaskState {
     #[serde(default)]
     pub low_cpu_secs: u64,
     #[serde(default)]
+    pub stall_secs: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stall_timeout_secs: Option<u64>,
+    #[serde(default)]
     pub identity: Option<ProcessIdentity>,
     #[serde(default)]
     pub heartbeat: Option<DateTime<Utc>>,
@@ -107,6 +111,8 @@ impl TaskState {
             activity_state: ActivityState::Active,
             cpu_pct: 0.0,
             low_cpu_secs: 0,
+            stall_secs: 0,
+            stall_timeout_secs: None,
             identity: ProcessIdentity::capture(pid),
             heartbeat: Some(Utc::now()),
         }
@@ -162,6 +168,8 @@ impl LockState {
             activity_state: ActivityState::Active,
             cpu_pct: 0.0,
             low_cpu_secs: 0,
+            stall_secs: 0,
+            stall_timeout_secs: None,
             identity: self.identity,
             heartbeat: self.heartbeat,
         }
@@ -509,6 +517,7 @@ impl StateStorage {
         pid: u32,
         cpu_pct: f64,
         low_cpu_secs: u64,
+        stall_secs: u64,
         activity_state: ActivityState,
         cpu_rate: Option<u32>,
     ) -> Result<()> {
@@ -521,12 +530,19 @@ impl StateStorage {
         }
         record.cpu_pct = cpu_pct;
         record.low_cpu_secs = low_cpu_secs;
+        record.stall_secs = stall_secs;
         record.activity_state = activity_state;
         if let Some(rate) = cpu_rate {
             record.cpu_rate = rate;
         }
         record.heartbeat = Some(Utc::now());
         atomic_write(&path, &to_json(&record)?)
+    }
+
+    /// Returns true while an active benchmark or manual pause holds the host frozen.
+    pub fn is_host_frozen(&self) -> bool {
+        self.load_bench_state().ok().flatten().is_some()
+            || self.load_pause_state().ok().flatten().is_some()
     }
 
     pub fn update_task_cpu_rate(&self, pid: u32, cpu_rate: u32) -> Result<()> {
@@ -1071,6 +1087,8 @@ mod tests {
             activity_state: state,
             cpu_pct: 0.0,
             low_cpu_secs: 0,
+            stall_secs: 0,
+            stall_timeout_secs: None,
             identity: None,
             heartbeat: Some(Utc::now()),
         }

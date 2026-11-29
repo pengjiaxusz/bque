@@ -1,6 +1,6 @@
 {
   "tool": "pengj-templates",
-  "version": "0.88.2",
+  "version": "0.86.1",
   "project_name": "bque",
   "layers": [
     "common",
@@ -22,8 +22,11 @@
     "skills": [
       "bque",
       "caveman",
+      "domain-modeling",
       "git-workflow",
       "grill-me",
+      "grill-with-docs",
+      "grilling",
       "mcp-bootstrap",
       "patch-handoff",
       "subrepo-sync",
@@ -42,6 +45,9 @@
     ".agents/skills/bque/references/install.md": "2a7a6d96ae0e2d79bdf9af952f507b888b545343cdb4ba13c91f115729269b88",
     ".agents/skills/bque/references/usage-matrix.md": "98bdae42c03cd01d3654718d3cf3dffba32da26a56e7039d8374359df9a8d3bf",
     ".agents/skills/caveman/SKILL.md": "ad046cafde3ee094136ce091b7dfde5c09bcf25914734c249f9c54e17b4bdf4b",
+    ".agents/skills/domain-modeling/ADR-FORMAT.md": "48ee86664fd0ea8f0fcfb4ce853760ea4bdb406cd6b06dd8feb600a6b7f0b8e2",
+    ".agents/skills/domain-modeling/GLOSSARY-FORMAT.md": "44ea808ad0d2e9e5a1d9deba9d3adfb989984ea123cfe25cba5b7b89fad20f81",
+    ".agents/skills/domain-modeling/SKILL.md": "fec622e0ea179872bb92c60928b1d796058b0e78cbd107c66fde9b80b50399c4",
     ".agents/skills/git-workflow/SKILL.md": "6ea3787ffcc7d4e67fb161f68d38d79a4552c2dbb583e6996349c297a69aed1a",
     ".agents/skills/git-workflow/references/branch-sync.md": "5c5b862bc8315e541e0d00a20a6df03395985374387311cfe35eed888a9d3fbc",
     ".agents/skills/git-workflow/references/commit.md": "ff689b6b2a2d6895bac97c3c0e488a7b46bd18c03e27e8b1d96c5a35bd21518b",
@@ -53,6 +59,8 @@
     ".agents/skills/git-workflow/scripts/show-branch-topology.ps1": "2f163aa2a5ad26d2f57f47ecd44604146a4d3bfb574d81940c2a018dbd7fd0a3",
     ".agents/skills/git-workflow/scripts/sync-branch.ps1": "4ff62d0cb294eb97fd4d75058ffa729717a7905841cff04d7b7eda6bbd1c9591",
     ".agents/skills/grill-me/SKILL.md": "8565493e58b25cbe27783768e4b22762f8be6d9be864d9f54bffbc95286287b7",
+    ".agents/skills/grill-with-docs/SKILL.md": "4364db0d7d0c4857ac7efb30282985589686cf0a05698db2c7d2a3c9ded77653",
+    ".agents/skills/grilling/SKILL.md": "69bd430ef6146481165ee26e9940057bb0c5db89479faf374bdedff9e7a163c2",
     ".agents/skills/mcp-bootstrap/SKILL.md": "182f239fdd9ba16db2db85a3b8527c00fafa8a6b3e5a4ab7e3685a91c15b4731",
     ".agents/skills/mcp-bootstrap/scripts/ensure-mcp.mjs": "7c3d9f774e69ed48a751987e449844f81138126aa7fd413709f2cf5a2144767f",
     ".agents/skills/patch-handoff/SKILL.md": "17ef38197653ca849fafd1560591f61685aca73365f68fb9bd740aba90f21881",

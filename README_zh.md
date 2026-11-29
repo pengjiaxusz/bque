@@ -115,7 +115,7 @@ bque run --weight light --desc "代码检查" -- cargo clippy
 # 局部互斥作用域（同一 scope 内即使进入 Yielding 也不并发）
 bque run --scope web-build -- cmake --build build
 
-# 自动让槽与看门狗保险丝（超时或停滞时强杀进程树并返回退出码 124）
+# 自动让槽与看门狗保险丝（非 observer 默认 300s 停滞超时，传 0 关闭；强杀返回 124）
 bque run --yield-after 10 --stall-timeout 300 --max-duration 1800 -- cargo test
 
 # 观察者模式（仅在状态中登记并限流，不消耗队列预算）

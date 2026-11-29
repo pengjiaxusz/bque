@@ -317,24 +317,27 @@ fn run_activity_monitor(
         last_cpu_ms = current_cpu_ms;
 
         let cpu_pct = cpu_delta_to_host_pct(delta_cpu_ms, elapsed_ms, logical_cores);
+        let is_frozen = cfg.storage.is_host_frozen();
 
-        if cpu_pct < YIELD_CPU_THRESHOLD_PCT {
-            low_cpu_ms = low_cpu_ms.saturating_add(elapsed_ms);
-        } else {
-            low_cpu_ms = 0;
-        }
+        if !is_frozen {
+            if cpu_pct < YIELD_CPU_THRESHOLD_PCT {
+                low_cpu_ms = low_cpu_ms.saturating_add(elapsed_ms);
+            } else {
+                low_cpu_ms = 0;
+            }
 
-        if cpu_pct < STALL_CPU_THRESHOLD_PCT {
-            stall_cpu_ms = stall_cpu_ms.saturating_add(elapsed_ms);
-        } else {
-            stall_cpu_ms = 0;
+            if cpu_pct < STALL_CPU_THRESHOLD_PCT {
+                stall_cpu_ms = stall_cpu_ms.saturating_add(elapsed_ms);
+            } else {
+                stall_cpu_ms = 0;
+            }
         }
 
         let low_cpu_secs = low_cpu_ms / 1_000;
         let stall_secs = stall_cpu_ms / 1_000;
 
         if !cfg.observer {
-            if let Some(yield_after) = cfg.yield_after_secs {
+            if !is_frozen && let Some(yield_after) = cfg.yield_after_secs {
                 if low_cpu_secs >= yield_after {
                     activity_state = ActivityState::Yielding;
                 } else if cpu_pct >= YIELD_CPU_THRESHOLD_PCT {
@@ -345,6 +348,7 @@ fn run_activity_monitor(
                 cfg.pid,
                 cpu_pct,
                 low_cpu_secs,
+                stall_secs,
                 activity_state,
                 None,
             );
@@ -352,7 +356,9 @@ fn run_activity_monitor(
             let _ = cfg.storage.touch_observer(cfg.pid);
         }
 
-        if let Some(stall_limit) = cfg.stall_timeout_secs
+        if !cfg.observer
+            && !is_frozen
+            && let Some(stall_limit) = cfg.stall_timeout_secs
             && stall_secs >= stall_limit
         {
             eprintln!(

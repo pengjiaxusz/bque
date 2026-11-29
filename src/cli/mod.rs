@@ -1,6 +1,11 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
+/// Default CPU stall timeout in seconds for non-observer `bque run` tasks.
+pub const DEFAULT_STALL_TIMEOUT_SECS: u64 = 300;
+/// Environment variable overriding the default CPU stall timeout in seconds.
+pub const STALL_TIMEOUT_ENV: &str = "BQUE_STALL_TIMEOUT";
+
 /// Parse `--weight` accepting either named tiers (`light`, `medium`, `heavy`)
 /// or an explicit integer in `1..=100`.
 pub fn parse_weight(raw: &str) -> Result<u32, String> {
@@ -113,7 +118,7 @@ pub struct RunArgs {
     #[arg(long, default_value_t = false)]
     pub no_yield: bool,
 
-    /// Opt-in stall watchdog: terminate child tree (exit 124) after N seconds at <0.5% CPU
+    /// CPU stall watchdog timeout in seconds (exit 124 after N seconds at <0.5% CPU; defaults to 300s or BQUE_STALL_TIMEOUT, 0 disables; ignored for --observer)
     #[arg(long)]
     pub stall_timeout: Option<u64>,
 
