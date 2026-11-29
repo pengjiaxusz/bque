@@ -5,10 +5,10 @@
 
 | Original Native Command | Recommended Execution (with bque) | Weight / Mode | Priority Class |
 | :--- | :--- | :--- | :--- |
-| `cargo build` | `just build` | `heavy` (`100`, auto-yielding) | `Idle` (inherited by tree) |
+| `cargo build` | `just build` | Adaptive weight + auto-scope | `Idle` (inherited by tree) |
 | `cargo check --workspace` | `just check` | `heavy` (`100`) or `--weight medium` (`50`) | `Idle` |
 | `cargo clippy -p <crate>` | `bque run --weight light -- cargo clippy -p <crate>` | `light` (`25`, concurrent) | `Idle` |
-| `cargo test --workspace` | `just test` | `heavy` (`100`, auto-yielding) | `Idle` |
+| `cargo test --workspace` | `just test` | Adaptive weight + auto-scope | `Idle` |
 | `cargo test -p <crate> --lib` | `bque run --weight light -- cargo test -p <crate> --lib` | `light` (`25`, concurrent) | `Idle` |
 | `pnpm build` / `tsc` | `just build` or `bque run -- pnpm build` | `heavy` (`100`) | `Idle` |
 | `cmake --build target/debug` | `just build` or `bque run --scope cmake-debug -- cmake --build target/debug` | `heavy` + `--scope` | `Idle` |
@@ -21,9 +21,9 @@
 
 ### Key Scheduling Mechanics (v0.3.0+)
 
-- **100-unit Budget & Backfill**: Total host budget is `100`. Multiple `light` (`25`) or `medium` (`50`) tasks run concurrently. Smaller waiters may backfill spare capacity ahead of a blocked heavy waiter until the head waiter has waited `60s` (starvation cap).
+- **Adaptive Default Weight & 100-unit Budget**: Total host budget is `100`. When `--weight` is omitted, `bque run` computes `slots = min(cores / 4, ram_gb / 8).max(1)` (with no upper cap) and `weight = (100 / slots).max(1)` (gated by `<70%` live host CPU when another task is active), while a solo running task still receives a `100%` soft-cap. Pass `--weight heavy` (`100`) to force cross-repo exclusivity.
 - **Automatic Yielding & Soft Oversubscription**: Any running task staying below `5%` host CPU for `--yield-after` seconds (default `10s`) enters `Yielding` and temporarily lends its budget to waiters without being killed (disable with `--no-yield`). If a yielding task later resumes heavy CPU work while a borrower is still running, both stay `Active` under soft oversubscription (`OVERSUBSCRIBED`), splitting the CPU soft-cap proportionally while blocking further admissions.
-- **Scope Exclusion (`--scope <key>`)**: Tasks sharing a `--scope` key never overlap — even if the holder enters `Yielding` — protecting shared build directories from corruption.
+- **Automatic & Explicit Scope Exclusion (`--scope <key>` / `--no-scope`)**: When `--scope` is omitted, `bque run` derives a scope from `CARGO_TARGET_DIR`, `git rev-parse --git-common-dir`, or `cwd` so shared-`target/` worktrees of the same repository serialize safely while independent repositories run concurrently. Tasks sharing a scope never overlap — even if the holder enters `Yielding`.
 - **Opt-in Watchdogs (Exit `124`)**: `--stall-timeout <secs>` terminates the child tree if process-tree CPU stays `<0.5%` continuously; `--max-duration <secs>` enforces a hard wall-clock ceiling. Both preserve `Stdio::inherit()` native TTY output and return exit code `124`.
 - **Cross-Platform Boundary**: `bque` runs natively on both Windows and Linux/WSL2. Generated `justfile` `[unix]` recipes pass through without `bque` so CI runners stay zero-dependency; invoke `bque` directly on Linux/WSL2 dev hosts when cross-repo queuing is desired.
 
