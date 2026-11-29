@@ -19,10 +19,10 @@ A daemonless build queue and resource governor for Windows and Linux/WSL2. Inste
 
 | Scenario | Use bque? | Recommended Invocation | Reason |
 | :--- | :---: | :--- | :--- |
-| **Heavy compilation** (`cargo build`, `cmake --build`, `ninja`, `pnpm build`, `tsc`) | **YES (`heavy`)** | `just build` or `bque run -- <cmd>` | Claims default `weight=100` (serializes active heavy builds); yields automatically if CPU stays `<5%` for 10s |
+| **Heavy compilation** (`cargo build`, `cmake --build`, `ninja`, `pnpm build`, `tsc`) | **YES (adaptive)** | `just build` or `bque run -- <cmd>` | Scales default weight by host CPU/RAM (`--weight heavy` for 100 exclusive); auto-scopes by repo/target; yields after 10s at `<5%` CPU |
 | **Workspace check / full test** (`cargo clippy --workspace`, `cargo test --workspace`) | **YES (`heavy` or `medium`)** | `just check` / `just test` or `bque run --weight medium -- <cmd>` | Throttled to `Idle`; `medium` (`50`) allows two moderate tasks to overlap when safe |
 | **Targeted single-crate check / unit test / linter** | **YES (`light`)** | `bque run --weight light -- cargo check -p <crate>` | Claims `25/100` budget; runs concurrently with other light tasks and backfills idle capacity |
-| **Shared build directory collision risk** (e.g. same CMake/Ninja build dir) | **YES (`--scope`)** | `bque run --scope <dir-key> -- <cmd>` | Strict mutual exclusion per scope — never overlaps even if the holder enters `Yielding` |
+| **Shared build directory / worktrees** (e.g. shared `CARGO_TARGET_DIR` or CMake dir) | **YES (auto / `--scope`)** | `bque run -- <cmd>` or `--scope <dir-key>` | Auto-derives scope from `CARGO_TARGET_DIR` / git common dir / `cwd` (use `--no-scope` to opt out); never overlaps even when `Yielding` |
 | **Automated / Agent long commands** (risk of hangs or infinite loops) | **YES (Watchdog)** | `bque run --stall-timeout 300 --max-duration 1800 -- <cmd>` | Kills child tree and exits **`124`** on `<0.5%` CPU stall or hard duration limit while keeping native TTY |
 | **Benchmarks & Profiling** (`cargo bench`, `perf`, timing probes) | **YES (`bench`)** | `just bench` or `bque bench -- <cmd>` | **Clean-room mode**: freezes all active tasks & observers with RAII auto-resume; elevates to `High` |
 | **Long-running service** (dev server, watch loop, `xtask dev`, `pnpm dev`) | **YES (`--observer`)** | `bque run --observer -- <cmd>` | Registered in status and throttled, but consumes `0` Budget and never blocks waiters |
@@ -54,7 +54,7 @@ AI assistants must **never** run raw heavy build, test, or benchmark commands di
 ### Tier 1: Unified `just` Entry (Preferred)
 Check the repository's `justfile` first; standard targets already wire `bque`:
 ```powershell
-just build           # Queued build at Idle priority (default weight=100, auto-yielding)
+just build           # Queued build at Idle priority (adaptive default weight, auto repo/target scope, auto-yielding)
 just check           # Queued clippy/check
 just test            # Queued test suite
 just bench           # Clean-room benchmark (freezes active tasks & observers)
@@ -68,8 +68,11 @@ just doctor          # Verify toolchain, bque version, and host resource tier (`
 ### Tier 2: Direct Native `bque` CLI (Ad-hoc & Tuned Calls)
 When you need custom flags (`--weight`, `--scope`, `--stall-timeout`, `--max-duration`, `--observer`, `--cwd`), call `bque` directly:
 ```powershell
-# Default heavy build (weight=100, auto-yields after 10s at <5% CPU)
+# Adaptive default build (scales weight by CPU/RAM, 100% soft-cap when solo, auto repo/target scope)
 bque run -- cargo build --release
+
+# Force strict single-slot exclusivity across all repositories
+bque run --weight heavy -- cargo build --release
 
 # Lightweight concurrent check (weight=25)
 bque run --weight light -- cargo clippy -p my-crate

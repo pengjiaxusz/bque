@@ -1,6 +1,6 @@
 {
   "tool": "pengj-templates",
-  "version": "0.86.1",
+  "version": "0.88.2",
   "project_name": "bque",
   "layers": [
     "common",
@@ -41,9 +41,9 @@
   "generated_at": "2026-10-29T19:42:36Z",
   "files": {
     ".agents/.gitignore": "29d451b4e437578299b6b2ede3bc85052a83c0bf9af3e50a6bb1f3600f2cf832",
-    ".agents/skills/bque/SKILL.md": "c627b2c76df2f751fe1c87415578101b353534b28456cd56009fe253a3d775cd",
+    ".agents/skills/bque/SKILL.md": "a44910b3e46f62bf36f1079ae5b3137edb8fea52e84654b28315e3ee9893d7b8",
     ".agents/skills/bque/references/install.md": "2a7a6d96ae0e2d79bdf9af952f507b888b545343cdb4ba13c91f115729269b88",
-    ".agents/skills/bque/references/usage-matrix.md": "98bdae42c03cd01d3654718d3cf3dffba32da26a56e7039d8374359df9a8d3bf",
+    ".agents/skills/bque/references/usage-matrix.md": "278d4e71412af303ec444cb004be9fb854bf622480e0d78f42f8bdff6293cb99",
     ".agents/skills/caveman/SKILL.md": "ad046cafde3ee094136ce091b7dfde5c09bcf25914734c249f9c54e17b4bdf4b",
     ".agents/skills/domain-modeling/ADR-FORMAT.md": "48ee86664fd0ea8f0fcfb4ce853760ea4bdb406cd6b06dd8feb600a6b7f0b8e2",
     ".agents/skills/domain-modeling/GLOSSARY-FORMAT.md": "44ea808ad0d2e9e5a1d9deba9d3adfb989984ea123cfe25cba5b7b89fad20f81",
