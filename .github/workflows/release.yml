@@ -2,45 +2,45 @@ name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - '.agents/**'
   workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  prepare:
-    name: Determine Version & Tag
+  release-please:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
-      version: ${{ steps.vars.outputs.version }}
-      tag: ${{ steps.vars.outputs.tag }}
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Determine Version and Tag
-        id: vars
-        shell: bash
-        run: |
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            tag="${{ github.ref_name }}"
-            ver="${tag#v}"
-          else
-            ver=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
-            ver="${ver:-0.1.0}"
-            tag="v${ver}"
-          fi
-          echo "Releasing version: $ver with tag: $tag"
-          echo "version=$ver" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: .github/release-please-config.json
+          manifest-file: .github/release-please-manifest.json
 
   build-windows:
     name: Build Windows (x86_64)
-    needs: prepare
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -54,7 +54,7 @@ jobs:
       - name: Package Windows artifacts
         shell: pwsh
         run: |
-          $tag = "${{ needs.prepare.outputs.tag }}"
+          $tag = "${{ needs.release-please.outputs.tag_name }}"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $zipName = "dist/bque-$tag-windows-x86_64.zip"
           $unversionedZip = "dist/bque-windows-x86_64.zip"
@@ -70,10 +70,13 @@ jobs:
 
   build-linux:
     name: Build Linux (x86_64 musl)
-    needs: prepare
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
 
       - name: Install musl-tools
         run: sudo apt-get update && sudo apt-get install -y musl-tools
@@ -93,7 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="${{ needs.prepare.outputs.tag }}"
+          tag="${{ needs.release-please.outputs.tag_name }}"
           mkdir -p dist stage
           cp target/x86_64-unknown-linux-musl/release/bque stage/bque
           chmod +x stage/bque
@@ -110,12 +113,14 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [prepare, build-windows, build-linux]
+    needs: [release-please, build-windows, build-linux]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: ${{ needs.release-please.outputs.tag_name }}
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -126,7 +131,7 @@ jobs:
       - name: Generate Release Notes & Checksums
         shell: pwsh
         run: |
-          $tag = "${{ needs.prepare.outputs.tag }}"
+          $tag = "${{ needs.release-please.outputs.tag_name }}"
           $artifacts = @(
               "release-dist/bque-$tag-windows-x86_64.zip",
               "release-dist/bque-windows-x86_64.zip",
@@ -147,8 +152,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.prepare.outputs.tag }}
-          name: bque ${{ needs.prepare.outputs.tag }}
+          tag_name: ${{ needs.release-please.outputs.tag_name }}
+          name: bque ${{ needs.release-please.outputs.tag_name }}
           body_path: release_notes.md
           files: |
             release-dist/*
@@ -156,3 +161,49 @@ jobs:
             tools/install.sh
             checksums-sha256.txt
           make_latest: true
+
+  sync-lockfile:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Sync workspace version into Cargo.lock
+        run: |
+          cargo update --workspace
+          git status --porcelain
+      - name: Commit and push Cargo.lock sync
+        run: |
+          git add Cargo.lock
+          if git diff --cached --quiet; then
+            echo "Cargo.lock unchanged, skipping commit"
+          else
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "chore(deps): sync Cargo.lock self version"
+            git push origin HEAD:main
+          fi
+
+  auto-merge:
+    needs: release-please
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Find and auto-merge release-please PR
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          PRS=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefName --jq '.[] | select(.headRefName == "release-please--branches--main") | .number' 2>/dev/null)
+          if [ -z "$PRS" ]; then
+            echo "No pending Release PR, skipping"; exit 0
+          fi
+          for N in $PRS; do
+            echo "Auto-merging Release PR #$N ..."
+            gh pr merge "$N" --repo "$GITHUB_REPOSITORY" --squash --admin || echo "::warning::Auto-merge failed for PR #$N"
+          done
