@@ -75,7 +75,11 @@ pub fn recommend_build_jobs(logical_cores: usize, total_ram_mb: u64, tier: Resou
 
 /// Compute the default number of concurrent builds allowed on this host
 /// based on logical CPU cores and total RAM, with no arbitrary upper cap.
-pub fn recommend_default_slots(logical_cores: usize, total_ram_mb: u64, tier: ResourceTier) -> usize {
+pub fn recommend_default_slots(
+    logical_cores: usize,
+    total_ram_mb: u64,
+    tier: ResourceTier,
+) -> usize {
     if tier == ResourceTier::Light {
         return 1;
     }
@@ -516,18 +520,27 @@ SwapFree:              0 kB
         assert_eq!(default_weight_for_slots(1), 100);
 
         // 8T / 32GB -> 2 slots (weight 50)
-        assert_eq!(recommend_default_slots(8, 32_768, ResourceTier::Standard), 2);
+        assert_eq!(
+            recommend_default_slots(8, 32_768, ResourceTier::Standard),
+            2
+        );
         assert_eq!(default_weight_for_slots(2), 50);
 
         // 20T / 16GB -> capped by RAM to 2 slots (weight 50)
-        assert_eq!(recommend_default_slots(20, 16_384, ResourceTier::Standard), 2);
+        assert_eq!(
+            recommend_default_slots(20, 16_384, ResourceTier::Standard),
+            2
+        );
 
         // 20T / 32GB -> 4 slots (weight 25)
         assert_eq!(recommend_default_slots(20, 32_768, ResourceTier::Heavy), 4);
         assert_eq!(default_weight_for_slots(4), 25);
 
         // 64T / 128GB -> 16 slots (weight 6), no arbitrary upper cap
-        assert_eq!(recommend_default_slots(64, 131_072, ResourceTier::Heavy), 16);
+        assert_eq!(
+            recommend_default_slots(64, 131_072, ResourceTier::Heavy),
+            16
+        );
         assert_eq!(default_weight_for_slots(16), 6);
     }
 }

@@ -3,8 +3,8 @@ use crate::cli::{
     STALL_TIMEOUT_ENV, StatusArgs,
 };
 use crate::governor::{
-    ActivityGovernorConfig, GovernorWorker, evaluate_target_cpu_rate,
-    activity::sample_system_cpu_load,
+    ActivityGovernorConfig, GovernorWorker, activity::sample_system_cpu_load,
+    evaluate_target_cpu_rate,
 };
 use crate::job::{
     CpuTopology, JobObject, ProcessFreezer, apply_process_affinity, apply_process_priority,
@@ -195,7 +195,11 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
 
                 let has_busy_active = storage
                     .list_active_tasks()
-                    .map(|tasks| tasks.iter().any(|t| t.activity_state == ActivityState::Active))
+                    .map(|tasks| {
+                        tasks
+                            .iter()
+                            .any(|t| t.activity_state == ActivityState::Active)
+                    })
                     .unwrap_or(false);
 
                 if (cpu_headroom_ok || !has_busy_active)
@@ -504,7 +508,6 @@ pub fn handle_clean(args: CleanArgs) -> Result<()> {
 fn _keep_evaluate_import() {
     let _ = evaluate_target_cpu_rate;
 }
-
 
 fn resolve_default_weight(cwd: Option<&Path>) -> u32 {
     probe_host(cwd).map(|p| p.default_weight).unwrap_or(100)

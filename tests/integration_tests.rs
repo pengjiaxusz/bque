@@ -415,6 +415,7 @@ fn test_concurrent_runs_are_serialized() {
         .cmd()
         .args([
             "run",
+            "--no-scope",
             "--no-governor",
             "--timeout",
             "10",
@@ -837,6 +838,7 @@ fn test_yielding_admits_queued_heavy_waiter() {
         .cmd()
         .args([
             "run",
+            "--no-scope",
             "--no-governor",
             "--yield-after",
             "2",
