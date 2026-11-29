@@ -29,7 +29,7 @@ A temporary condition in which a Yielding task resumes heavy CPU work while a bo
 _Avoid_: Overcommit, burst, collision
 
 **Stalled**:
-A running task state in which zero CPU activity persists past an explicit stall timeout, making the task eligible for forced termination.
+A running task state in which near-zero CPU activity persists past the stall timeout (300s by default for non-Observer runs, or disabled via 0), making the task eligible for forced termination.
 _Avoid_: Hung, dead, frozen
 
 **Observer**:

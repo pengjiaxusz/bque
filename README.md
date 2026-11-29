@@ -121,7 +121,7 @@ bque run --weight light --desc "Linter" -- cargo clippy
 # Mutual-exclusion scope (never overlaps even when Yielding)
 bque run --scope web-build -- cmake --build build
 
-# Yielding & opt-in watchdogs (exit 124 on stall or max duration)
+# Yielding & watchdogs (stall watchdog defaults to 300s; 0 disables; exit 124)
 bque run --yield-after 10 --stall-timeout 300 --max-duration 1800 -- cargo test
 
 # Observer mode (monitored in status without consuming queue budget)

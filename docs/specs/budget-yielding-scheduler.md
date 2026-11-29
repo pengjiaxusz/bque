@@ -34,6 +34,8 @@
 - `activity_state: ActivityState` (`Active` | `Yielding`)
 - `cpu_pct: f64` (latest sampled process-tree CPU share of total host capacity, 0.0..=100.0)
 - `low_cpu_secs: u64` (consecutive seconds below yielding threshold)
+- `stall_secs: u64` (consecutive un-frozen seconds below stall threshold)
+- `stall_timeout_secs: Option<u64>` (resolved stall timeout ceiling, `None` when disabled or observer)
 - `identity: Option<ProcessIdentity>`, `heartbeat: Option<DateTime<Utc>>`
 
 `FullQueueStatus` JSON additions (backward-compatible):
@@ -66,8 +68,10 @@
 - **Yielding** (enabled by default unless `--no-yield`):
   - If `cpu_pct < 5.0` continuously for `yield_after` seconds (default `10s`), transition `Active -> Yielding`.
   - If `cpu_pct >= 5.0` while `Yielding`, transition `Yielding -> Active` immediately (soft oversubscription if total active weight exceeds 100).
-- **Stall Watchdog** (opt-in via `--stall-timeout <secs>`):
-  - If `cpu_pct < 0.5` continuously for `stall_timeout` seconds, print diagnostic to stderr, terminate the entire child process tree (Windows `TerminateJobObject` / Unix `kill(-pgid, SIGTERM)` then `SIGKILL`), and return exit code `124`.
+- **Stall Watchdog** (enabled by default at `300s` for non-Observer runs; overridable via `--stall-timeout <secs>` or `BQUE_STALL_TIMEOUT`, disabled with `0`):
+  - Observer tasks (`--observer`) never run the stall watchdog; passing `--stall-timeout` with `--observer` prints a warning and is ignored.
+  - While `bench_state.json` or `pause_state.json` is active (host frozen), stall accumulation pauses so suspended builds are not falsely terminated.
+  - If `cpu_pct < 0.5` continuously for `stall_timeout` un-frozen seconds, print diagnostic to stderr, terminate the entire child process tree (Windows `TerminateJobObject` / Unix `kill(-pgid, SIGTERM)` then `SIGKILL`), and return exit code `124`.
 - **Max Duration Watchdog** (opt-in via `--max-duration <secs>`):
   - If wall-clock execution exceeds `max_duration` seconds, print diagnostic to stderr, terminate the entire child process tree, and return exit code `124`.
 - Native `Stdio::inherit()` is preserved throughout.
@@ -95,7 +99,7 @@ New `bque run` options:
 - `--scope <KEY>` (optional mutual-exclusion key)
 - `--yield-after <SECS>` (default: `10`)
 - `--no-yield` (disable automatic yielding)
-- `--stall-timeout <SECS>` (opt-in stall watchdog, exit `124`)
+- `--stall-timeout <SECS>` (stall watchdog in seconds; defaults to `300` or `BQUE_STALL_TIMEOUT`, `0` disables, ignored for `--observer`, exit `124`)
 - `--max-duration <SECS>` (opt-in total execution timeout, exit `124`)
 
 New `bque pause` option:
