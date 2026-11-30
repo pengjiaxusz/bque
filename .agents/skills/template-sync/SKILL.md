@@ -147,7 +147,7 @@ Inspect the CLI execution report:
 1. Switch to the target project directory and run verification checks matching its stack:
    ```powershell
    # e.g., for Rust
-   cargo check && cargo test
+   cargo check && cargo nextest run
    # e.g., for Frontend
    pnpm build
    ```

@@ -8,8 +8,8 @@
 | `cargo build` | `just build` | Adaptive weight + auto-scope | `Idle` (inherited by tree) |
 | `cargo check --workspace` | `just check` | `heavy` (`100`) or `--weight medium` (`50`) | `Idle` |
 | `cargo clippy -p <crate>` | `bque run --weight light -- cargo clippy -p <crate>` | `light` (`25`, concurrent) | `Idle` |
-| `cargo test --workspace` | `just test` | Adaptive weight + auto-scope | `Idle` |
-| `cargo test -p <crate> --lib` | `bque run --weight light -- cargo test -p <crate> --lib` | `light` (`25`, concurrent) | `Idle` |
+| `cargo nextest run --workspace` | `just test` | Adaptive weight + auto-scope | `Idle` |
+| `cargo nextest run -p <crate> --lib` | `bque run --weight light -- cargo nextest run -p <crate> --lib` | `light` (`25`, concurrent) | `Idle` |
 | `pnpm build` / `tsc` | `just build` or `bque run -- pnpm build` | `heavy` (`100`) | `Idle` |
 | `cmake --build target/debug` | `just build` or `bque run --scope cmake-debug -- cmake --build target/debug` | `heavy` + `--scope` | `Idle` |
 | `ninja -C target/debug <target>` | `just test-build <target>` or `bque run --scope cmake-debug -- ninja ...` | `heavy` + `--scope` | `Idle` |
@@ -34,13 +34,13 @@
 ### The Problem
 ```powershell
 # DANGEROUS ANTI-PATTERN: DO NOT RUN THIS!
-cargo test 2>&1 | Select-Object -First 100  # pipeline-hygiene: ok anti-pattern doc
+cargo nextest run 2>&1 | Select-Object -First 100  # pipeline-hygiene: ok anti-pattern doc
 ```
 PowerShell creates a 4KB anonymous pipe. Once `Select-Object -First 100` closes its read end, the upstream native compiler blocks indefinitely on Win32 `WriteFile`.
 
 ### The Safe Pattern (Redirect to disk first)
 ```powershell
-cargo test *> test_out.log
+cargo nextest run *> test_out.log
 Get-Content test_out.log -TotalCount 100
 Remove-Item test_out.log -ErrorAction SilentlyContinue
 ```

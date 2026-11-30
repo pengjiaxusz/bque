@@ -18,13 +18,21 @@ check *ARGS:
 check *ARGS:
     cargo clippy --all-targets --all-features -- -D warnings {{ARGS}}
 
-# Test
+# Test (cargo-nextest)
 [windows]
 test *ARGS:
-    @bque run -- cargo test --all-features {{ARGS}}
+    @bque run -- cargo nextest run --all-features {{ARGS}}
 [unix]
 test *ARGS:
-    cargo test --all-features {{ARGS}}
+    cargo nextest run --all-features {{ARGS}}
+
+# Doctests only (cargo-nextest does not run doctests)
+[windows]
+test-doc *ARGS:
+    @bque run -- cargo test --doc --all-features {{ARGS}}
+[unix]
+test-doc *ARGS:
+    cargo test --doc --all-features {{ARGS}}
 
 # Benchmark (suspends background builds for a clean CPU environment)
 [windows]
