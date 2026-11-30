@@ -29,7 +29,7 @@ pwsh .agents/skills/git-workflow/scripts/show-branch-topology.ps1 -Detailed
 5. **Linear Rebase / Cherry-Pick**: Merges chronologically without creating merge commits.
 6. **Tree-Diff Guard**: Mathematically verifies that 100% of the diff tree from source commits is preserved.
 7. **Batch Worktree & Branch Alignment**: Aligns worktrees and executes safe push with `--force-with-lease`.
-8. **Automated Verification**: Runs the project's verification test (e.g., `cargo test` / `pnpm test`).
+8. **Automated Verification**: Runs the project's verification test (e.g., `cargo nextest run` / `pnpm test`).
 
 ---
 

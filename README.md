@@ -113,7 +113,7 @@ bque run -- cargo build --release
 bque run --desc "Compile Web App" -- cmake --build build
 
 # Enforce a 50% CPU soft-cap
-bque run --cpu-rate 50 -- cargo test
+bque run --cpu-rate 50 -- cargo nextest run
 
 # Lightweight task (claims 25/100 budget, runs concurrently with other light tasks)
 bque run --weight light --desc "Linter" -- cargo clippy
@@ -122,7 +122,7 @@ bque run --weight light --desc "Linter" -- cargo clippy
 bque run --scope web-build -- cmake --build build
 
 # Yielding & watchdogs (stall watchdog defaults to 300s; 0 disables; exit 124)
-bque run --yield-after 10 --stall-timeout 300 --max-duration 1800 -- cargo test
+bque run --yield-after 10 --stall-timeout 300 --max-duration 1800 -- cargo nextest run
 
 # Observer mode (monitored in status without consuming queue budget)
 bque run --observer --desc "Dev server" -- cargo run -q -p xtask -- dev
@@ -158,7 +158,7 @@ Example output:
 │  ⏳ QUEUED WAITERS (1)
 │     #1  PID 28312  [   6s] Unit tests
 │       dir  C:\Projects\game-engine\worktrees\audio
-│       cmd  cargo test --workspace
+│       cmd  cargo nextest run --workspace
 │       meta queued 06:59:30
 │
 │  👀 OBSERVERS (1)
@@ -220,7 +220,7 @@ build:
     bque run -- cargo build --all-targets
 
 test:
-    bque run -- cargo test
+    bque run -- cargo nextest run
 
 bench:
     bque bench -- cargo bench

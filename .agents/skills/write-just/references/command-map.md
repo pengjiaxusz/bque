@@ -18,7 +18,8 @@ Applies when `bque` is in the project's `layers`. On Windows the recipe takes th
 | `cargo run` | `just run` | `bque run -- cargo run …` | `cargo run …` |
 | `cargo build --release` | `just build` | `bque run -- cargo build …` | `cargo build …` |
 | `cargo clippy --all-targets …` | `just check` | `bque run -- cargo clippy …` | `cargo clippy …` |
-| `cargo test` | `just test` | `bque run -- cargo test …` | `cargo test …` |
+| `cargo nextest run` | `just test` | `bque run -- cargo nextest run …` | `cargo nextest run …` |
+| `cargo test --doc` | `just test-doc` | `bque run -- cargo test --doc …` | `cargo test --doc …` |
 | `cargo bench` | `just bench` | `bque bench -- cargo bench …` | `cargo bench …` |
 | `cmake --build <dir>` | `just build` | `bque run -- cmake --build …` | `cmake --build …` |
 | `ninja -C <dir> <target>` | `just test-build <target>` | `bque run -- ninja -C …` | `ninja -C …` |
@@ -31,6 +32,11 @@ Applies when `bque` is in the project's `layers`. On Windows the recipe takes th
 Ad-hoc commands have no wrapper recipe: a `just` wrapper can forward the command but not bque's own
 flags (`--cwd`, `--observer`, `--priority`), so the shell is the right place. Promote a recurring one
 to a recipe of its own.
+
+**`cargo-nextest` argument pitfalls**:
+- Use `--no-capture` (not `-- --nocapture`) and `--run-ignored only` (not `-- --ignored`);
+- Use `-E '<expr>'` for filter expressions (e.g. `just test -E 'test(foo)'`);
+- Use `just test-doc` (`cargo test --doc`) for doctests only (`cargo-nextest` does not run doctests).
 
 ## 2. Attribute pairs
 

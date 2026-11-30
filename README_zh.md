@@ -107,7 +107,7 @@ bque run -- cargo build --release
 bque run --desc "编译 Web 前端" -- cmake --build build
 
 # 限制 CPU 软上限为 50%
-bque run --cpu-rate 50 -- cargo test
+bque run --cpu-rate 50 -- cargo nextest run
 
 # 轻量任务（仅占用 25/100 预算，可与其他轻量任务并发）
 bque run --weight light --desc "代码检查" -- cargo clippy
@@ -116,7 +116,7 @@ bque run --weight light --desc "代码检查" -- cargo clippy
 bque run --scope web-build -- cmake --build build
 
 # 自动让槽与看门狗保险丝（非 observer 默认 300s 停滞超时，传 0 关闭；强杀返回 124）
-bque run --yield-after 10 --stall-timeout 300 --max-duration 1800 -- cargo test
+bque run --yield-after 10 --stall-timeout 300 --max-duration 1800 -- cargo nextest run
 
 # 观察者模式（仅在状态中登记并限流，不消耗队列预算）
 bque run --observer --desc "开发服务" -- cargo run -q -p xtask -- dev
@@ -152,7 +152,7 @@ bque status
 │  ⏳ QUEUED WAITERS (1)
 │     #1  PID 28312  [   6s] Unit tests
 │       dir  C:\Projects\game-engine\worktrees\audio
-│       cmd  cargo test --workspace
+│       cmd  cargo nextest run --workspace
 │       meta queued 06:59:30
 │
 │  👀 OBSERVERS (1)
@@ -210,7 +210,7 @@ build:
     bque run -- cargo build --all-targets
 
 test:
-    bque run -- cargo test
+    bque run -- cargo nextest run
 
 bench:
     bque bench -- cargo bench
