@@ -6,25 +6,31 @@
 [windows]
 build *ARGS:
     @bque run -- cargo build {{ARGS}}
+    @if (Get-Command pengj-templates-cli -ErrorAction SilentlyContinue) { pengj-templates-cli target prune --auto --dir . }
 [unix]
 build *ARGS:
     cargo build {{ARGS}}
+    @command -v pengj-templates-cli >/dev/null 2>&1 && pengj-templates-cli target prune --auto --dir . || true
 
 # Check (clippy with all features, warnings are errors)
 [windows]
 check *ARGS:
     @bque run -- cargo clippy --all-targets --all-features -- -D warnings {{ARGS}}
+    @if (Get-Command pengj-templates-cli -ErrorAction SilentlyContinue) { pengj-templates-cli target prune --auto --dir . }
 [unix]
 check *ARGS:
     cargo clippy --all-targets --all-features -- -D warnings {{ARGS}}
+    @command -v pengj-templates-cli >/dev/null 2>&1 && pengj-templates-cli target prune --auto --dir . || true
 
 # Test (cargo-nextest)
 [windows]
 test *ARGS:
     @bque run -- cargo nextest run --all-features {{ARGS}}
+    @if (Get-Command pengj-templates-cli -ErrorAction SilentlyContinue) { pengj-templates-cli target prune --auto --dir . }
 [unix]
 test *ARGS:
     cargo nextest run --all-features {{ARGS}}
+    @command -v pengj-templates-cli >/dev/null 2>&1 && pengj-templates-cli target prune --auto --dir . || true
 
 # Doctests only (cargo-nextest does not run doctests)
 [windows]
@@ -50,6 +56,10 @@ fmt:
 # Format check (CI only)
 fmt-check:
     cargo fmt --check
+
+# Prune stale target/ artifacts (keeps recent compiled deps; supports --dry-run / --keep-days / --max-size)
+clean-stale *ARGS:
+    pengj-templates-cli target prune --dir . {{ARGS}}
 
 # Full CI check (each sub-command takes the lock separately; bque handles re-entrancy)
 ci: fmt-check check test
