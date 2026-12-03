@@ -1,5 +1,10 @@
+use super::REPO_SLUG;
 use crate::ui::ColorTheme;
 use chrono::{DateTime, Utc};
+use pengj_updater::{
+    ArchiveExtractor, GitHubReleaseSource, ReleaseSource, SemVer, SystemArchiveExtractor,
+    UpdaterEngine, VersionPolicy, cleanup_old_backups,
+};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -57,87 +62,33 @@ pub fn save_cache(cache: &UpdateCache) {
     }
 }
 
-pub fn parse_version(v: &str) -> Option<(u32, u32, u32)> {
-    let clean = v.trim().trim_start_matches('v');
-    let mut parts = clean.split('.');
-    let major: u32 = parts.next()?.parse().ok()?;
-    let minor: u32 = parts.next()?.parse().ok()?;
-    let patch: u32 = parts.next()?.split('-').next()?.parse().ok()?;
-    Some((major, minor, patch))
-}
-
+/// Returns true when `remote` is a strictly newer semantic version than `current`.
 pub fn is_newer_version(current: &str, remote: &str) -> bool {
-    match (parse_version(current), parse_version(remote)) {
-        (Some(curr), Some(rem)) => rem > curr,
+    match (SemVer::parse(current), SemVer::parse(remote)) {
+        (Ok(curr), Ok(rem)) => VersionPolicy::stable().should_update(&curr, &rem),
         _ => false,
     }
 }
 
+pub(crate) fn fetch_latest_version_with_engine<S: ReleaseSource, E: ArchiveExtractor>(
+    engine: &UpdaterEngine<S, E>,
+    current_version: &str,
+) -> Option<String> {
+    engine
+        .check(REPO_SLUG, current_version, &VersionPolicy::stable())
+        .ok()
+        .map(|report| report.latest_tag)
+}
+
 pub fn fetch_remote_latest_version() -> Option<String> {
-    let (curl_bin, null_sink) = if cfg!(windows) {
-        ("curl.exe", "NUL")
-    } else {
-        ("curl", "/dev/null")
-    };
-
-    // 1. Try curl with HEAD redirect (instant, zero rate-limit)
-    if let Ok(output) = std::process::Command::new(curl_bin)
-        .args([
-            "-ILs",
-            "-o",
-            null_sink,
-            "-w",
-            "%{url_effective}",
-            "--max-time",
-            "3",
-            "https://github.com/pengjiaxusz/bque/releases/latest",
-        ])
-        .output()
-        && output.status.success()
-    {
-        let url = String::from_utf8_lossy(&output.stdout);
-        if let Some(pos) = url.rfind("/tag/") {
-            let tag = url[pos + 5..].trim();
-            if !tag.is_empty() {
-                return Some(tag.to_string());
-            }
-        }
-    }
-
-    // 2. Fallback: try git ls-remote tags
-    if let Ok(git_out) = std::process::Command::new("git")
-        .args([
-            "ls-remote",
-            "--tags",
-            "--refs",
-            "https://github.com/pengjiaxusz/bque.git",
-        ])
-        .output()
-        && git_out.status.success()
-    {
-        let text = String::from_utf8_lossy(&git_out.stdout);
-        let mut latest: Option<((u32, u32, u32), String)> = None;
-        for line in text.lines() {
-            if let Some(pos) = line.rfind("refs/tags/") {
-                let tag = line[pos + 10..].trim();
-                if let Some(parsed) = parse_version(tag) {
-                    let is_greater = latest.as_ref().is_none_or(|(p, _)| parsed > *p);
-                    if is_greater {
-                        latest = Some((parsed, tag.to_string()));
-                    }
-                }
-            }
-        }
-        if let Some((_, tag)) = latest {
-            return Some(tag);
-        }
-    }
-
-    None
+    let source = GitHubReleaseSource::default()
+        .with_user_agent(format!("bque/{}", env!("CARGO_PKG_VERSION")));
+    let engine = UpdaterEngine::new(source, SystemArchiveExtractor);
+    fetch_latest_version_with_engine(&engine, env!("CARGO_PKG_VERSION"))
 }
 
 /// Spawns a background thread to check for updates if the interval has passed.
-/// Never blocks the main command!
+/// Never blocks the main command.
 pub fn maybe_spawn_background_check() {
     let now = Utc::now();
     let cache = load_cache();
@@ -220,39 +171,79 @@ pub fn check_and_print_notice(theme: &ColorTheme) {
     }
 }
 
-pub(crate) fn sidecar_binary_path(exe: &Path, suffix: &str) -> PathBuf {
-    let mut os = exe.as_os_str().to_os_string();
-    os.push(suffix);
-    PathBuf::from(os)
+pub(crate) fn clean_old_binaries_for_exe(exe_path: &Path) -> usize {
+    match (
+        exe_path.parent(),
+        exe_path.file_name().and_then(|n| n.to_str()),
+    ) {
+        (Some(dir), Some(name)) => cleanup_old_backups(dir, name),
+        _ => 0,
+    }
 }
 
-/// Automatically removes leftover `.old` executables from previous updates.
+/// Automatically removes leftover `.old` / `.old-*` executables from previous updates.
 pub fn clean_old_binaries() {
     if let Ok(current_exe) = std::env::current_exe() {
-        let old_exe = sidecar_binary_path(&current_exe, ".old");
-        if old_exe.exists() {
-            let _ = std::fs::remove_file(old_exe);
-        }
+        let _ = clean_old_binaries_for_exe(&current_exe);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_parse_version() {
-        assert_eq!(parse_version("0.1.0"), Some((0, 1, 0)));
-        assert_eq!(parse_version("v0.1.1"), Some((0, 1, 1)));
-        assert_eq!(parse_version("v1.2.3-beta"), Some((1, 2, 3)));
-    }
+    use pengj_updater::{MemoryArchiveExtractor, MemoryReleaseSource, ReleaseMetadata};
 
     #[test]
     fn test_is_newer_version() {
         assert!(is_newer_version("0.1.0", "v0.1.1"));
         assert!(is_newer_version("0.1.0", "0.2.0"));
         assert!(is_newer_version("0.1.0", "1.0.0"));
+        assert!(is_newer_version("0.3.2-rc.1", "v0.3.2"));
         assert!(!is_newer_version("0.1.1", "v0.1.0"));
         assert!(!is_newer_version("0.1.0", "v0.1.0"));
+        assert!(!is_newer_version("0.3.2", "v0.3.2-beta.1"));
+        assert!(!is_newer_version("not-a-semver", "v0.1.0"));
+        assert!(!is_newer_version("0.1.0", "not-a-semver"));
+    }
+
+    #[test]
+    fn test_fetch_latest_version_selects_highest_stable_release() {
+        let source = MemoryReleaseSource::new()
+            .with_release(ReleaseMetadata::github(REPO_SLUG, "v0.3.2", false).expect("valid"))
+            .with_release(ReleaseMetadata::github(REPO_SLUG, "v0.4.0", false).expect("valid"))
+            .with_release(ReleaseMetadata::github(REPO_SLUG, "v0.5.0-rc.1", true).expect("valid"));
+        let engine = UpdaterEngine::new(source, MemoryArchiveExtractor::new());
+
+        let latest = fetch_latest_version_with_engine(&engine, "0.3.2");
+        assert_eq!(latest.as_deref(), Some("v0.4.0"));
+    }
+
+    #[test]
+    fn test_clean_old_binaries_removes_legacy_and_versioned_backups() {
+        let dir = std::env::temp_dir().join(format!("bque-clean-old-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+
+        let exe = dir.join("bque");
+        let legacy_old = dir.join("bque.old");
+        let pid_old = dir.join("bque.old-1234-0");
+        let incoming = dir.join(".bque.incoming-1234-0");
+        let unrelated = dir.join("keep.txt");
+
+        std::fs::write(&exe, b"active").expect("write active");
+        std::fs::write(&legacy_old, b"old1").expect("write legacy old");
+        std::fs::write(&pid_old, b"old2").expect("write pid old");
+        std::fs::write(&incoming, b"tmp").expect("write incoming");
+        std::fs::write(&unrelated, b"keep").expect("write unrelated");
+
+        let removed = clean_old_binaries_for_exe(&exe);
+        assert_eq!(removed, 3);
+        assert!(exe.exists());
+        assert!(!legacy_old.exists());
+        assert!(!pid_old.exists());
+        assert!(!incoming.exists());
+        assert!(unrelated.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

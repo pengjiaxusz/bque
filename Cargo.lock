@@ -97,6 +97,7 @@ dependencies = [
  "clap",
  "ctrlc",
  "libc",
+ "pengj-updater",
  "serde",
  "serde_json",
  "windows-sys 0.59.0",
@@ -367,6 +368,11 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
+
+[[package]]
+name = "pengj-updater"
+version = "0.1.0"
+source = "git+https://github.com/pengjiaxusz/pengj-updater?rev=597c813a16a483843f040a59c7568f39fb0b8e4d#597c813a16a483843f040a59c7568f39fb0b8e4d"
 
 [[package]]
 name = "pin-project-lite"
