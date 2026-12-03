@@ -95,7 +95,7 @@ Inspect the target project workspace across the following dimensions:
   - Core baseline: `commit` (Conventional Commits), `template-sync` (upstream updates).
   - Architecture & Collaboration: `write-docs` (documentation writing & updates, rules owned by the project), `git-workflow` (universal git, conventional commits & linear branch sync).
   - Utilities: `caveman` (token compression), `grill-me` / `grilling` (design grilling), `subrepo-sync` (submodule sync), `write-a-skill` (authoring skills).
-  - Engineering & Productivity Suites (from `mattpocock/skills`): `ask-matt`, `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grill-with-docs`, `implement`, `implement-spec`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `retro`, `setup-matt-pocock-skills`, `tdd`, `to-spec`, `to-tickets`, `triage`, `wayfinder`, `wizard`, `handoff`, `teach`, `to-questionnaire`, `wait-what`, `writing-for-agents`. Default to all skills or tailored subsets.
+  - Engineering & Productivity Suites (from `mattpocock/skills`): `ask-matt`, `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grill-with-docs`, `implement`, `implement-spec`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `retro`, `setup-matt-pocock-skills`, `ship`, `tdd`, `to-spec`, `to-tickets`, `triage`, `wayfinder`, `wizard`, `handoff`, `teach`, `to-questionnaire`, `wait-what`, `writing-for-agents`. Default to all skills or tailored subsets.
 
 #### 2. Present Diagnosis & Consult the User (Provide a Recommended Profile)
 
