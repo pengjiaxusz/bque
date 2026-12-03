@@ -1,0 +1,25 @@
+name: Prune Stale CI Caches
+
+# Thin caller delegating PR cache pruning and 7-day stale prefix TTL eviction to the upstream reusable workflow.
+on:
+  schedule:
+    # Prune stale PR caches and unused prefixes every Monday at 03:00 UTC to keep the 10 GiB repository cache quota healthy
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print matching caches without deleting them"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup-pr-caches:
+    uses: pengjiaxusz/pengj-templates/.github/workflows/cache-cleanup-reusable.yml@main
+    with:
+      pr_ttl_days: 3
+      stale_ttl_days: 7
+      dry_run: ${{ inputs.dry_run || false }}
