@@ -1,57 +1,45 @@
-name: CI
+name: Rust Workspace CI
 
+# Thin caller delegating partitioned Rust CI, dual-layer caching and targeted reruns to the upstream reusable workflow.
 on:
-  push:
-    branches: [main]
+  pull_request:
     paths-ignore: &docs_only
       - '*.md'
       - 'docs/**'
       - '.agents/**'
       - '.github/pull_request_template.md'
       - 'LICENSE*'
-  pull_request:
-    branches: [main]
+  merge_group:
+  push:
+    branches: [main, master]
     paths-ignore: *docs_only
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: "Comma-separated target jobs or test partitions (empty = auto)"
+        required: false
+        type: string
+        default: ""
+      test_filter:
+        description: "Nextest filter expression (-E); skips clippy and doctests when set"
+        required: false
+        type: string
+        default: ""
 
+# Ad-hoc targeted runs use an isolated concurrency group so they never cancel regular PR CI runs.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ (inputs.jobs != '' || inputs.test_filter != '') && format('{0}-adhoc-{1}', github.workflow, github.run_id) || format('{0}-{1}', github.workflow, github.ref) }}
+  cancel-in-progress: ${{ inputs.jobs == '' && inputs.test_filter == '' }}
+
+permissions:
+  contents: read
 
 jobs:
-  check-and-test:
-    name: Build & Test (${{ matrix.label }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: Windows
-            os: windows-latest
-          - label: Linux
-            os: ubuntu-latest
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Linux linker (lld)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y lld
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-
-      - name: Format check
-        run: cargo fmt --check
-
-      - name: Clippy lint
-        run: cargo clippy --all-targets --all-features -- -D warnings
-
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@cargo-nextest
-
-      - name: Run unit & integration tests
-        run: cargo nextest run --profile ci --all-features
+  rust-ci:
+    uses: pengjiaxusz/pengj-templates/.github/workflows/rust-ci-reusable.yml@main
+    with:
+      project_slug: bque
+      rust_toolchain: stable
+      submodules: false
+      jobs: ${{ inputs.jobs || '' }}
+      test_filter: ${{ inputs.test_filter || '' }}

@@ -1,0 +1,45 @@
+# PENGJ_TEMPLATE_START
+# .pengj-templates/test-partitions.toml — declarative test partitions (single source of truth for local and CI)
+#
+# [template-managed block] `update` replaces only what sits between START and END;
+# the configuration below belongs to this project and is never overwritten.
+#
+# How it works:
+#   - Local: `just test-part <partition>` / `just test-affected` / `just list-partitions`
+#   - CI: `pengj-templates-cli test-part plan --format gha-matrix` reads the `Cargo.toml`
+#     reverse-dependency graph and schedules affected partitions in parallel.
+#   - Zero-config default: if no `[[partition]]` is declared below, all non-excluded workspace
+#     crates fall into a single `default` partition.
+#   - Fallback: newly added crates not listed below fall into `fallback_partition` with a warning.
+#
+# Available fields per `[[partition]]`:
+#   name              — unique partition identifier (shown in the CI job name)
+#   description       — optional description
+#   packages          — list of Cargo package names in this partition
+#   features          — optional features passed via `--features`
+#   prebuild_packages — optional packages to `cargo build -p` before running tests
+#   probe             — optional pre-flight probe `{ package = "...", test = "..." }`
+#   apt_packages      — optional Linux apt packages installed only for this partition
+#   env               — optional environment variables injected at test runtime
+# PENGJ_TEMPLATE_END
+
+# Packages excluded from nextest
+exclude_from_tests = []
+
+# Paths that force a full run across all partitions
+full_run_paths = [
+    "Cargo.toml",
+    "Cargo.lock",
+    ".cargo/",
+    ".config/nextest.toml",
+    ".pengj-templates/test-partitions.toml",
+    ".github/workflows/ci.yml",
+]
+
+# Unlisted workspace crates fall back to the core partition
+fallback_partition = "core"
+
+[[partition]]
+name = "core"
+description = "bque core build queue, CPU governor, clean-room bench protector, and CLI integration tests"
+packages = ["bque"]
