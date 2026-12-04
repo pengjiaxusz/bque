@@ -12,6 +12,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Public repositories may also call `pengjiaxusz/pengj-templates/.github/workflows/gate-reusable.yml@main` directly.
 # The server-side counterpart of the local commit hooks. It needs nothing from the contributor's machine, so a pull request is checked even when the author never installed the CLI.
 permissions:
   contents: read
@@ -150,4 +151,4 @@ jobs:
       # The local pre-commit hook formats the staged Rust files; without the CLI that never happens, so the server checks it.
       - name: Check the formatting
         if: steps.changes.outputs.code_changed == 'true'
-        run: cargo fmt --check
+        run: cargo fmt --all -- --check
