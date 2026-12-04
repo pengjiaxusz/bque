@@ -43,9 +43,9 @@
   "generated_at": "2026-10-29T19:42:36Z",
   "files": {
     ".agents/.gitignore": "29d451b4e437578299b6b2ede3bc85052a83c0bf9af3e50a6bb1f3600f2cf832",
-    ".agents/skills/autopilot/SKILL.md": "d49472e0355e1d6c640b116865677cb7ea926bb5597d95a871292eeffcf22f94",
-    ".agents/skills/autopilot/references/cross-repo-topology.md": "190d130f297bc7d63404dce3960ac84eb4cede64a204c5522d7843f71878fcdc",
-    ".agents/skills/autopilot/references/decision-and-evidence.md": "48cb64d9c7a43f550f16cb3528e749874bb319b23d80011be6a4bf2846a55917",
+    ".agents/skills/autopilot/SKILL.md": "2ea50bd748c53f6ddfbbd7a58f14f045d65dfe6406d33da6242600d94f1f5689",
+    ".agents/skills/autopilot/references/cross-repo-topology.md": "fff175cadb1095918e658938e5579f25fa70db527c1858a624f631a2173f1240",
+    ".agents/skills/autopilot/references/decision-and-evidence.md": "ddbd5d97eb7b96fcdd625f7993a25a0e20165ce20ad79f26b2847866d483e53e",
     ".agents/skills/autopilot/references/subagent-relay.md": "a2db80ebca53c11dc935c9a482056345fcf4488763d4d30043b585112e58c96b",
     ".agents/skills/bque/SKILL.md": "de0f3e8c305acb201e3cd9b434b2d8b75c1db98e20dc4bb3fb1e1878eefbc41b",
     ".agents/skills/bque/references/install.md": "2a7a6d96ae0e2d79bdf9af952f507b888b545343cdb4ba13c91f115729269b88",

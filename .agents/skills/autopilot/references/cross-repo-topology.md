@@ -25,21 +25,22 @@ Whenever an upstream change lands on its default branch (template updates, share
   - **Template Cascade (`pengj-templates` changed)**: Run `pengj-templates-cli update --sync-skills` (or equivalent sync), automatically resolve `needs_review` / `conflicted` items and breaking template changes, stage precisely (never `git add .`), and commit in the target repo's configured `commit_zh` language.
   - **Library / Subrepo Cascade**: Bump the submodule pointer / git rev / version pin (following `subrepo-sync` conventions), refactor all broken call sites to the new upstream API cleanly (no compat wrappers), and remove obsolete local workarounds.
 
-## 3. Verification Gates & Adaptive Auto-Merge
+## 3. Verification Gates & Mandatory Default-Branch Merge
 
-Every single repository—upstream or downstream—must pass the same hard gates before merging:
+Every single repository—upstream or downstream—must pass the same hard gates and **must actually land on its default branch**:
 1. **Independent Code Review**: Zero blockers or architectural hacks.
 2. **Remote CI Green (`verify-routing`)**:
    - Public repo → native GitHub Actions CI green;
    - Private repo → same-org `ci-worker` Commit Statuses (`ci/*`) all green;
    - Hardware-specific checks (GPU/Vulkan/Win11/Benchmark) → Dagu verified when configured.
    - **Never force-merge on red checks.**
-3. **Adaptive Default Branch & Merge Strategy**:
+3. **Adaptive Default Branch, Mandatory Merge & Post-Merge Verification**:
    - Detect each repo's actual default branch via GitHub API (`main`, `dev`, etc.—never hardcode `main`).
    - Prefer linear merge strategies allowed by the repo (`rebase` or `squash`; fallback to `merge` only if required by repo settings).
+   - **Never stop at "PR open" or "CI green"**: actively execute the merge API / `gh pr merge`, then **re-query the PR** to verify `merged == true` (default branch HEAD advanced) and confirm any linked primary issue is `CLOSED` (close explicitly if needed).
 4. **Failure Isolation**:
    - If one downstream repo fails CI or adaptation, its subagent enters a bounded fix-and-relay loop without blocking unrelated downstream repos.
-   - If a repo hits hard branch protection requiring manual human approval or exhausts retries, leave its PR open cleanly and surface it in the final delivery report.
+   - Only if a repo hits a hard GitHub branch-protection error requiring external human approval or exhausts retries may its PR remain open, and it must be surfaced clearly in the final summary.
 
 ## 4. Unidirectional Privacy Isolation
 
