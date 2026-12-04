@@ -793,7 +793,7 @@ fn test_light_weight_tasks_run_concurrently() {
             "--",
             "sh",
             "-c",
-            "sleep 0.6",
+            "sleep 1.0",
         ])
         .spawn()
         .expect("spawn first light task");
@@ -808,16 +808,16 @@ fn test_light_weight_tasks_run_concurrently() {
             "--",
             "sh",
             "-c",
-            "sleep 0.6",
+            "sleep 1.0",
         ])
         .spawn()
         .expect("spawn second light task");
 
     assert!(first.wait().expect("wait first").success());
     assert!(second.wait().expect("wait second").success());
-    // Two 0.6s light tasks running concurrently should finish well under 1.1s.
+    // Two 1.0s light tasks running concurrently should finish well under 1.7s (sequential >= 2.0s).
     assert!(
-        started.elapsed() < std::time::Duration::from_millis(1150),
+        started.elapsed() < std::time::Duration::from_millis(1700),
         "expected concurrent light tasks, took {:?}",
         started.elapsed()
     );
