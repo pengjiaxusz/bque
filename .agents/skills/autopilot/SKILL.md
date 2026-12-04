@@ -1,9 +1,12 @@
 ---
 name: autopilot
 description: >-
+
   Fully autonomous end-to-end engineering orchestrator: give it a pain point or goal and it handles evidence gathering, prototyping/benchmarking, architectural decisions, spec/ticket planning, parallel bounded-context subagent implementation, side-issue triage, review, CI verification, mandatory auto-merge to default branch, cascading updates across all accessible related repositories, and a wait-what style executive summary.
+
 disable-model-invocation: true
 ---
+
 
 # Autopilot (Fully Autonomous End-to-End Orchestrator)
 
@@ -16,11 +19,12 @@ One explicit invocation takes a raw pain point or goal all the way to verified m
 3. **Federated Repo Topology**: Treat all accessible repositories under the user's accounts/organizations as one unified system. Upstream does not carry compatibility debt for downstream; once upstream lands green on its default branch, automatically update and adapt all impacted downstream repositories and merge them to their default branches.
 4. **Ultra-Thin Orchestrator + Bounded-Context Relay**: The main agent is strictly a lightweight coordinator (state board + pointers only; never reads large source trees, dumps long logs, or writes business code directly). Delegate every phase, slice, review, and downstream repo to fresh-context subagents, and enforce mid-flight `handoff` relays whenever context or retries cross bounds.
 5. **Minimal Circuit-Breaker Boundary**: Do not ask the user routine design, scoping, or tradeoff questions. Pause and escalate **only** on hard circuit breakers (irreversible production/persistent-data loss, external billing/credentials/account permissions, or an unrecoverable retry loop).
-6. **Mandatory Merge-to-Default-Branch Gate (Never Stop at an Open PR)**: A run is **never** complete at "PR created", "PR Ready for Review", or "CI green". Every primary PR—and every non-blocked downstream PR—**must** be merged into its repository's default branch and post-verified (`merged == true` + primary issue closed). Only a hard GitHub branch-protection error requiring external human approval or a hard circuit breaker may leave a PR unmerged.
-7. **Opportunistic Side-Issue Triage**: When non-target issues are discovered mid-run:
+6. **Mandatory Issue Normalization Gate (All Tiers, Including Existing Idea Issues)**: Before creating a branch or writing code, every primary Issue (including any rough idea Issue passed by the user) MUST be created or normalized **in place** to match repo conventions—conventional title (`<type>(<scope>): <title>` for Tier A; `spec(<scope>): <title>` for Tier B/C), structured body (preserving raw original text under `## Original Idea`), primary managed label (`ticket:<type>` / `bug` / `spec`), and native Status (`In progress`)—verified via `gh-issue-ops.mjs verify-issue --issue <N> --expect-status "In progress"`.
+7. **Mandatory Merge-to-Default-Branch Gate (Never Stop at an Open PR)**: A run is **never** complete at "PR created", "PR Ready for Review", or "CI green". Every primary PR—and every non-blocked downstream PR—**must** be merged into its repository's default branch and post-verified (`merged == true`, primary issue `CLOSED` + `Done`, and `gh-issue-ops.mjs verify-issue --issue <N> --expect-status Done` / `verify-spec` passing). Only a hard GitHub branch-protection error requiring external human approval or a hard circuit breaker may leave a PR unmerged.
+8. **Opportunistic Side-Issue Triage**: When non-target issues are discovered mid-run:
    - **Simple / low-risk issues**: Fix them directly in-flight (do not punt to backlog).
-   - **Complex but bounded issues**: Open a child/follow-up issue and dispatch a bounded subagent to fix, verify, and merge it.
-   - **Extremely complex issues or major architectural improvements**: Do not cram them into the current change; file a clear issue/proposal and explicitly highlight them in the final summary.
+   - **Complex but bounded issues**: Open a compliant child/follow-up issue (`<type>(<scope>): <title>` + `ticket:<type>`, verified via `verify-issue`) and dispatch a bounded subagent to fix, verify, and merge it.
+   - **Extremely complex issues or major architectural improvements**: Do not cram them into the current change; file a compliant proposal issue (`spec(<scope>): <title>` + `spec` + `Backlog`, verified via `verify-issue`) and explicitly highlight it in the final summary.
 
 ## Autonomous Override Contract (Preserving Manual Sub-Skills)
 
@@ -42,7 +46,7 @@ All atomic skills (`wayfinder`, `grill-with-docs`, `research`, `prototype`, `to-
 
 | Tier | Trigger Condition | Execution Path |
 | :--- | :--- | :--- |
-| **Tier A (Focused Change)** | Single coherent slice, zero architectural ambiguity, verified root cause | Issue/Branch → Implementer (`tdd`) → Independent `code-review` (+ Fixer) → Remote Verify (`verify-routing`) → Mandatory Merge to Default Branch → Downstream Cascade |
+| **Tier A (Focused Change)** | Single coherent slice, zero architectural ambiguity, verified root cause | Normalize/Create Issue (`verify-issue --expect-status "In progress"`) & Branch → Implementer (`tdd`) → Independent `code-review` (+ Fixer) → Remote Verify (`verify-routing`) → Mandatory Merge to Default Branch & `verify-issue --expect-status Done` → Downstream Cascade |
 | **Tier B (Clear Multi-Slice)** | Clear goal requiring multiple slices, refactors, or ≥2 competing technical options | Research (+ Mandatory Prototype/Benchmark on tradeoffs) → `to-spec` → `to-tickets` (`gh-issue-ops.mjs verify-spec`) → Concurrent Implementers & Merger → Independent `code-review` (+ Fixer) → Remote Verify → Mandatory Merge to Default Branch → Downstream Cascade |
 | **Tier C (High Fog / Major Architecture)** | Broad pain point, unclear boundaries, or multi-dimensional architectural uncertainty | Auto-`wayfinder` map (`wayfinder:map`) → Autonomous resolution of `research` / `prototype` / architecture decision tickets until fog clears → Seamless handoff into **Tier B** → Mandatory Merge to Default Branch → Downstream Cascade |
 
@@ -63,7 +67,7 @@ All atomic skills (`wayfinder`, `grill-with-docs`, `research`, `prototype`, `to-
 ### Phase 3: Mandatory Merge to Default Branch & Federated Downstream Cascade
 - **Hard Merge Gate (Primary Repo)**:
   1. Convert the Draft PR to Ready for Review and **execute the merge** into the repository's dynamically detected default branch using its allowed linear strategy (`rebase` / `squash`, falling back to `merge` only if required by repo settings).
-  2. **Post-merge verification (mandatory)**: Re-query the PR and primary Issue via GitHub API / `gh` to confirm `merged == true` (default branch HEAD updated) and that the primary Issue is `CLOSED` (if closing keywords did not close it automatically, close it explicitly). **Do not proceed to Phase 4 while the primary PR is still open** unless a hard branch-protection rule physically blocks merging.
+  2. **Post-merge verification (mandatory)**: Re-query the PR and primary Issue via GitHub API / `gh` to confirm `merged == true` (default branch HEAD updated), confirm the primary Issue is `CLOSED` (close explicitly if needed), set native Status to `Done`, and run `node .agents/skills/setup-matt-pocock-skills/scripts/gh-issue-ops.mjs verify-issue --issue <N> --expect-status Done` (or `verify-spec` for Tier B/C). **Do not proceed to Phase 4 while the primary PR is still open or `verify-issue` fails** unless a hard branch-protection rule physically blocks merging.
 - **Federated Downstream Cascade**: If the merged change affects `pengj-templates` or any upstream library/subrepo, execute the **Federated Cascade** (see `references/cross-repo-topology.md`): dynamically discover impacted repos under accessible accounts/orgs, dispatch one bounded subagent per downstream repo in topological order to sync/adapt/review/verify, and **merge + post-verify (`merged == true`)** each green PR into its default branch.
 
 ### Phase 4: Final Delivery Summary (`wait-what` Style)
@@ -71,3 +75,4 @@ Write the closing summary using the **`wait-what` skill style**: clear context f
 1. **Goal Up Front**: Open with 1–2 plain sentences stating what this task set out to achieve, so after a long conversation the user immediately understands what was done.
 2. **Key Points Only (No Implementation Noise)**: State only the high-level outcome, key results (e.g., downstream cascade result), any **extremely complex / major architectural improvements or issues** discovered that warrant follow-up, and any hard circuit-breaker or branch-protection blockers. Omit step-by-step details, file diffs, and debugging logs.
 3. **Primary PR & Primary Issue Only**: Explicitly state which **primary PR** was merged into the default branch and which **primary Issue** was closed (with links/numbers). **Do NOT list child/sub-issues or child/sub-PRs.**
+

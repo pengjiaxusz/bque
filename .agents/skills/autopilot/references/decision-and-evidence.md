@@ -26,8 +26,8 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
   - For wide mechanical refactors within a repo, use clean expand-contract slices or a single green integration branch—leaving zero legacy code at merge time.
 - **Opportunistic Side-Issue Triage (Non-Target Problems Discovered Mid-Run)**:
   1. **Simple / Low-Risk Issues**: Fix them directly in-flight (in the current branch or a clean companion commit) rather than deferring to backlog.
-  2. **Complex but Bounded Issues**: Open a dedicated child/follow-up issue and dispatch a fresh bounded subagent to fix, verify, and merge it into the default branch—do not leave it rotting in backlog.
-  3. **Extremely Complex Issues or Major Architectural Improvements**: If you uncover an extremely complex systemic problem or a significantly better major architectural direction that should not hijack the current delivery, record a clear issue/proposal and **explicitly surface it in the Phase 4 final summary** so the user sees the recommendation immediately.
+  2. **Complex but Bounded Issues**: Open a compliant child/follow-up issue (`<type>(<scope>): <concise title>`, label `ticket:<type>`, verified via `gh-issue-ops.mjs verify-issue`) and dispatch a fresh bounded subagent to fix, verify, merge into the default branch, and close as `Done`—do not leave it rotting in backlog.
+  3. **Extremely Complex Issues or Major Architectural Improvements**: If you uncover an extremely complex systemic problem or a significantly better major architectural direction that should not hijack the current delivery, record a compliant proposal issue (`spec(<scope>): <concise title>`, label `spec`, status `Backlog`, verified via `gh-issue-ops.mjs verify-issue`) and **explicitly surface it in the Phase 4 final summary** so the user sees the recommendation immediately.
 
 ## 4. Hard Circuit-Breaker Boundaries (Only Allowed Pauses)
 
@@ -37,3 +37,4 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
 3. **Unrecoverable Convergence Loop**: After exhausting bounded retries and fresh-context handoff relays (e.g., ≥2 full relay cycles / 6 failed attempts on the same blocker), the root cause still cannot be resolved autonomously.
 
 When a circuit breaker triggers, stop immediately and report: (a) what was already completed/merged, (b) the exact blocker and evidence collected, and (c) 1–2 concrete recommended resolutions for the user to approve.
+
