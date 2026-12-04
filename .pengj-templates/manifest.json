@@ -20,6 +20,7 @@
     "edition": "2024",
     "skill_lang": "en",
     "skills": [
+      "autopilot",
       "bque",
       "caveman",
       "domain-modeling",
@@ -41,6 +42,10 @@
   "generated_at": "2026-10-29T19:42:36Z",
   "files": {
     ".agents/.gitignore": "29d451b4e437578299b6b2ede3bc85052a83c0bf9af3e50a6bb1f3600f2cf832",
+    ".agents/skills/autopilot/SKILL.md": "9b1b8ce7cc3a31330caa3edd3d1f6401cc4e1e05a495f76e2293fbc672801049",
+    ".agents/skills/autopilot/references/cross-repo-topology.md": "d5edf11a90172c7127787a5a45ed35cb546cfc8585bf71bd0a655bb1a9be23cf",
+    ".agents/skills/autopilot/references/decision-and-evidence.md": "0f74674fcbd7b64f919be87127ed8d315c6a73bbbd111b68dbbcdf0c7bbd6031",
+    ".agents/skills/autopilot/references/subagent-relay.md": "16bd317ae6ca640f64ae8372885c3d765ba29be9fef3a9e1fb2a6e9275172b45",
     ".agents/skills/bque/SKILL.md": "de0f3e8c305acb201e3cd9b434b2d8b75c1db98e20dc4bb3fb1e1878eefbc41b",
     ".agents/skills/bque/references/install.md": "2a7a6d96ae0e2d79bdf9af952f507b888b545343cdb4ba13c91f115729269b88",
     ".agents/skills/bque/references/usage-matrix.md": "473a36dd98eef4fc48b00cf2ed7ce53ca357d6b51f2cf669572ee9bb365abf27",
