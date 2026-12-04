@@ -10,3 +10,12 @@
 
 <!-- Project-specific guidelines can be added below (outside the anchor markers) and will be preserved on template updates -->
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues (`pengjiaxusz/bque`), managed via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context layout: root `GLOSSARY.md` + `docs/adr/` (created lazily when domain terms or ADRs settle). See `docs/agents/domain.md`.
