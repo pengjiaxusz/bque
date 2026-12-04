@@ -16,7 +16,7 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
    - Keep throwaway spike/benchmark code in a scratch directory or an unmerged `prototype/<slug>` branch; **never** merge prototype scaffolding into the default branch.
    - Record the quantitative results (numbers, environment, winning option, rejected options) directly inside the Spec, ADR, or resolution comment as permanent evidence.
 
-## 3. Long-Term Optimal Architecture & Zero-Compat Policy
+## 3. Long-Term Optimal Architecture, Zero-Compat Policy & Side-Issue Triage
 
 - **Ignore Code Volume as an Excuse**: Agents produce and refactor code rapidly. Choose the cleanest long-term architecture even if it touches many files or requires rewriting a subsystem.
 - **Architecture Health Gate (Fix Rot On Contact)**: During both design and independent `code-review`, explicitly test: *"Does this change leave behind special cases, duct tape, or awkward abstractions?"* If yes, expand the plan to refactor the root cause cleanly instead of patching around it.
@@ -24,7 +24,10 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
   - Outside production databases or persistent user-data schemas, **do not** introduce backward-compatibility shims, deprecated aliases, or legacy fallback branches.
   - Break APIs/configs/templates cleanly, remove dead code immediately, and cascade updates to all accessible downstream repositories (see `cross-repo-topology.md`).
   - For wide mechanical refactors within a repo, use clean expand-contract slices or a single green integration branch—leaving zero legacy code at merge time.
-- **Causal Scope Anchor (Prevent Infinite Creep)**: Refactor everything causally coupled to the current pain point and its direct upstream/downstream contracts. If you spot unrelated technical debt elsewhere, file a concise `Backlog` issue rather than hijacking the current delivery.
+- **Opportunistic Side-Issue Triage (Non-Target Problems Discovered Mid-Run)**:
+  1. **Simple / Low-Risk Issues**: Fix them directly in-flight (in the current branch or a clean companion commit) rather than deferring to backlog.
+  2. **Complex but Bounded Issues**: Open a dedicated child/follow-up issue and dispatch a fresh bounded subagent to fix, verify, and merge it into the default branch—do not leave it rotting in backlog.
+  3. **Extremely Complex Issues or Major Architectural Improvements**: If you uncover an extremely complex systemic problem or a significantly better major architectural direction that should not hijack the current delivery, record a clear issue/proposal and **explicitly surface it in the Phase 4 final summary** so the user sees the recommendation immediately.
 
 ## 4. Hard Circuit-Breaker Boundaries (Only Allowed Pauses)
 
