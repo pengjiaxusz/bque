@@ -32,6 +32,11 @@ pwsh .agents/skills/template-sync/scripts/sync-template.ps1 -Projects @("<projec
 Run from `pengj-templates` repo or ensure `pengj-templates-cli` is in PATH / `PENGJ_TEMPLATES` is set:
 
 ```powershell
+# -1. Discover all accessible GitHub repos and their template/setup/label status (remote fleet overview)
+pengj-templates-cli fleet
+pengj-templates-cli fleet --only-outdated --json
+pengj-templates-cli fleet --only-missing-setup
+
 # 0. Audit template alignment & drifts (supports single --dir or batch --dirs)
 cargo run -p pengj-templates-cli -- audit --dirs <dir1,dir2> --diff
 
