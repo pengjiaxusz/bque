@@ -11,7 +11,7 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
 
 1. **Trigger**: Mandatory whenever a decision hinges on unverified runtime/performance/behavioral tradeoffs.
 2. **Environment Routing (`verify-routing`)**:
-   - In a **No-Build Environment** (RAM ≤ 4 GiB or avail < 3 GiB), **never** compile or benchmark locally—run the benchmark via remote CI or a user-configured remote runner (e.g. Dagu PC1 for GPU/Vulkan/Win11/real-hardware benchmarks).
+   - In a **No-Build Environment** (RAM ≤ 4 GiB or avail < 3 GiB), **never** compile or benchmark locally—run the benchmark on a configured high-performance PC Dagu node first (Windows + WSL2 Linux, skipping slow cloud CI), falling back to remote CI when no Dagu node is available.
 3. **Isolation & Cleanup**:
    - Keep throwaway spike/benchmark code in a scratch directory or an unmerged `prototype/<slug>` branch; **never** merge prototype scaffolding into the default branch.
    - Record the quantitative results (numbers, environment, winning option, rejected options) directly inside the Spec, ADR, or resolution comment as permanent evidence.
@@ -37,4 +37,3 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
 3. **Unrecoverable Convergence Loop**: After exhausting bounded retries and fresh-context handoff relays (e.g., ≥2 full relay cycles / 6 failed attempts on the same blocker), the root cause still cannot be resolved autonomously.
 
 When a circuit breaker triggers, stop immediately and report: (a) what was already completed/merged, (b) the exact blocker and evidence collected, and (c) 1–2 concrete recommended resolutions for the user to approve.
-

@@ -60,4 +60,3 @@ Write handoff notes to the OS temp directory (`$TMPDIR` or `/tmp` on Linux/macOS
 ```
 
 The main orchestrator passes **only the handoff file path** plus the concise goal to the newly spawned successor subagent.
-
