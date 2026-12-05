@@ -56,8 +56,7 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         &theme,
     );
     let max_mem_env = std::env::var(MAX_MEMORY_ENV).ok();
-    let effective_max_memory =
-        resolve_max_memory(args.max_memory, max_mem_env.as_deref(), &theme);
+    let effective_max_memory = resolve_max_memory(args.max_memory, max_mem_env.as_deref(), &theme);
     let min_free_env = std::env::var(MIN_FREE_MEMORY_ENV).ok();
     let total_phys_bytes = query_host_memory().map(|m| m.total_phys_bytes).unwrap_or(0);
     let effective_min_free_memory = resolve_min_free_memory(
@@ -679,8 +678,8 @@ pub fn resolve_max_memory(
 
 /// Resolve the host available RAM floor for the dynamic memory-pressure watchdog.
 ///
-/// Precedence for non-observer tasks: CLI `--min-free-memory` > `BQUE_MIN_FREE_MEMORY`
-/// > `max(10% of total RAM, 1 GiB)`. A value of `0` disables the watchdog (`None`).
+/// Precedence for non-observer tasks: CLI `--min-free-memory`, then `BQUE_MIN_FREE_MEMORY`,
+/// then `max(10% of total RAM, 1 GiB)`. A value of `0` disables the watchdog (`None`).
 /// Observer tasks are exempt by default and return `None`.
 pub fn resolve_min_free_memory(
     cli_value: Option<u64>,

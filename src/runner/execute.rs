@@ -284,9 +284,7 @@ fn execute_child_command_internal(
     if let Some(cap_bytes) = configured_max_memory
         && (exit_code == WIN32_STATUS_NO_MEMORY || exit_code == WIN32_STATUS_COMMITMENT_LIMIT)
     {
-        let host_avail = query_host_memory()
-            .map(|h| h.avail_phys_bytes)
-            .unwrap_or(0);
+        let host_avail = query_host_memory().map(|h| h.avail_phys_bytes).unwrap_or(0);
         eprintln!(
             "[bque] Memory Guard: per-task memory cap ({}) hit via Windows Job Object commit limit (host available {}); exiting {}.",
             format_bytes(cap_bytes),

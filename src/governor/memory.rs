@@ -148,7 +148,9 @@ impl MemoryGuardEvaluator {
         let mut candidates: Vec<TaskMemoryPeer> = peers
             .iter()
             .copied()
-            .filter(|p| p.pid != my_pid && p.memory_bytes >= self.config.min_task_contribution_bytes)
+            .filter(|p| {
+                p.pid != my_pid && p.memory_bytes >= self.config.min_task_contribution_bytes
+            })
             .collect();
         candidates.push(TaskMemoryPeer {
             pid: my_pid,
@@ -163,10 +165,7 @@ impl MemoryGuardEvaluator {
                 .then_with(|| b.pid.cmp(&a.pid))
         });
 
-        let rank = candidates
-            .iter()
-            .position(|c| c.pid == my_pid)
-            .unwrap_or(0);
+        let rank = candidates.iter().position(|c| c.pid == my_pid).unwrap_or(0);
 
         let required_ticks = self.config.sustained_pressure_ticks.saturating_add(
             self.config
@@ -236,8 +235,14 @@ mod tests {
         assert_eq!(default_min_free_memory_bytes(0), None);
         assert_eq!(default_min_free_memory_bytes(4 * GIB), Some(GIB));
         assert_eq!(default_min_free_memory_bytes(8 * GIB), Some(GIB));
-        assert_eq!(default_min_free_memory_bytes(16 * GIB), Some((16 * GIB) / 10));
-        assert_eq!(default_min_free_memory_bytes(64 * GIB), Some((64 * GIB) / 10));
+        assert_eq!(
+            default_min_free_memory_bytes(16 * GIB),
+            Some((16 * GIB) / 10)
+        );
+        assert_eq!(
+            default_min_free_memory_bytes(64 * GIB),
+            Some((64 * GIB) / 10)
+        );
     }
 
     #[test]

@@ -13,12 +13,8 @@ impl Harness {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!(
-            "bque_mg_{}_{}_{}",
-            tag,
-            std::process::id(),
-            stamp
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("bque_mg_{}_{}_{}", tag, std::process::id(), stamp));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("waiters")).expect("create waiters dir");
         std::fs::create_dir_all(dir.join("observers")).expect("create observers dir");

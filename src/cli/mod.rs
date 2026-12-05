@@ -388,10 +388,7 @@ mod tests {
         assert_eq!(parse_byte_size("512mib").unwrap(), 512 * 1024 * 1024);
         assert_eq!(parse_byte_size("4G").unwrap(), 4 * 1024 * 1024 * 1024);
         assert_eq!(parse_byte_size("2GiB").unwrap(), 2 * 1024 * 1024 * 1024);
-        assert_eq!(
-            parse_byte_size("1.5G").unwrap(),
-            1536 * 1024 * 1024
-        );
+        assert_eq!(parse_byte_size("1.5G").unwrap(), 1536 * 1024 * 1024);
         assert!(parse_byte_size("").is_err());
         assert!(parse_byte_size("-5M").is_err());
         assert!(parse_byte_size("512X").is_err());
