@@ -39,3 +39,11 @@ _Avoid_: Bypass, unlocked task
 **Clean-Room Benchmark**:
 An exclusive benchmark run that suspends active managed tasks so performance measurements execute without background CPU contention.
 _Avoid_: Bench lock, priority run
+
+**Memory Guard**:
+Runtime memory protection combining a default dynamic host-pressure watchdog (`--min-free-memory`) and an optional per-task process-tree cap (`--max-memory`) that terminates runaway process trees with exit code `137` before the host freezes.
+_Avoid_: OOM killer, memory limiter
+
+**Memory Headroom**:
+The minimum available host physical RAM floor (`--min-free-memory`, defaulting to `max(10% of total RAM, 1 GiB)`) below which Memory Guard selects the largest eligible active task for termination.
+_Avoid_: Free RAM buffer, swap threshold

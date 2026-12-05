@@ -9,22 +9,30 @@ use std::os::windows::ffi::OsStrExt;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 #[cfg(windows)]
-use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE};
+use windows_sys::Win32::Foundation::{CloseHandle, ERROR_MORE_DATA, GetLastError, HANDLE};
 #[cfg(windows)]
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_CPU_RATE_CONTROL_ENABLE,
-    JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_CPU_RATE_CONTROL_INFORMATION,
+    JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP, JOB_OBJECT_LIMIT_JOB_MEMORY,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    JOBOBJECT_BASIC_PROCESS_ID_LIST, JOBOBJECT_CPU_RATE_CONTROL_INFORMATION,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicAccountingInformation,
-    JobObjectCpuRateControlInformation, JobObjectExtendedLimitInformation,
-    QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
+    JobObjectBasicProcessIdList, JobObjectCpuRateControlInformation,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+    TerminateJobObject,
 };
+#[cfg(windows)]
+use windows_sys::Win32::System::ProcessStatus::{
+    GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+};
+#[cfg(windows)]
+use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
 pub struct JobObject {
     #[cfg(windows)]
     handle: HANDLE,
     /// On Unix, tracks the child process group ID (PGID) so that dropping the
-    /// job cleans up the entire descendant process group and CPU accounting
+    /// job cleans up the entire descendant process group and CPU/memory accounting
     /// can sum every process in that group.
     #[cfg(unix)]
     pgid: AtomicI32,
@@ -129,6 +137,70 @@ impl JobObject {
     #[cfg(unix)]
     pub fn clear_process(&self) {
         self.pgid.store(0, Ordering::SeqCst);
+    }
+
+    /// Configure a job-wide commit memory limit on Windows while preserving
+    /// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. On Linux/non-Windows, this is a
+    /// no-op because per-task caps are enforced by the unprivileged memory watchdog.
+    pub fn set_memory_limit(&self, limit_bytes: u64) -> Result<()> {
+        if limit_bytes == 0 {
+            return Ok(());
+        }
+
+        #[cfg(windows)]
+        unsafe {
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags =
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_JOB_MEMORY;
+            info.JobMemoryLimit = limit_bytes.min(usize::MAX as u64) as usize;
+
+            let success = SetInformationJobObject(
+                self.handle,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const _,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+
+            if success == 0 {
+                return Err(anyhow!(
+                    "Failed to set Job Object memory limit to {} bytes (Win32 error: {})",
+                    limit_bytes,
+                    GetLastError()
+                ));
+            }
+            Ok(())
+        }
+
+        #[cfg(not(windows))]
+        {
+            let _ = limit_bytes;
+            Ok(())
+        }
+    }
+
+    /// Current live memory footprint (in bytes) across the managed process tree.
+    ///
+    /// On Windows, sums `PROCESS_MEMORY_COUNTERS_EX::PrivateUsage` for all PIDs
+    /// in the Job Object. On Linux, sums RSS pages across the tracked PGID.
+    pub fn memory_usage_bytes(&self) -> u64 {
+        #[cfg(windows)]
+        {
+            sum_windows_job_memory_bytes(self.handle)
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            let pgid = self.pgid.load(Ordering::SeqCst);
+            if pgid <= 0 {
+                return 0;
+            }
+            sum_linux_pgid_memory_bytes(pgid as u32)
+        }
+
+        #[cfg(all(not(windows), not(target_os = "linux")))]
+        {
+            0
+        }
     }
 
     /// Cumulative user + kernel CPU time consumed by every process in this job,
@@ -266,6 +338,95 @@ impl Drop for JobObject {
     }
 }
 
+#[cfg(windows)]
+fn sum_windows_job_memory_bytes(handle: HANDLE) -> u64 {
+    let mut cap: usize = 64;
+    let pids = loop {
+        // Reserve 2 usize header slots plus `cap` PID entries.
+        let mut buf: Vec<usize> = vec![0usize; cap.saturating_add(2)];
+        let byte_len = std::mem::size_of_val(buf.as_slice()) as u32;
+        let ok = unsafe {
+            QueryInformationJobObject(
+                handle,
+                JobObjectBasicProcessIdList,
+                buf.as_mut_ptr() as *mut _,
+                byte_len,
+                std::ptr::null_mut(),
+            )
+        };
+        let list = unsafe { &*(buf.as_ptr() as *const JOBOBJECT_BASIC_PROCESS_ID_LIST) };
+        if ok != 0 {
+            let count = (list.NumberOfProcessIdsInList as usize).min(cap);
+            let slice = unsafe { std::slice::from_raw_parts(list.ProcessIdList.as_ptr(), count) };
+            break slice.to_vec();
+        }
+        let err = unsafe { GetLastError() };
+        if err == ERROR_MORE_DATA && cap < 16_384 {
+            let needed = list.NumberOfAssignedProcesses as usize;
+            cap = needed.max(cap.saturating_mul(2)).min(16_384);
+            continue;
+        }
+        return 0;
+    };
+
+    let mut total: u64 = 0;
+    for raw_pid in pids {
+        let Ok(pid) = u32::try_from(raw_pid) else {
+            continue;
+        };
+        if pid == 0 {
+            continue;
+        }
+        unsafe {
+            let proc_handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if proc_handle.is_null() {
+                continue;
+            }
+            let mut counters: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
+            counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+            let ok = GetProcessMemoryInfo(
+                proc_handle,
+                &mut counters as *mut PROCESS_MEMORY_COUNTERS_EX as *mut PROCESS_MEMORY_COUNTERS,
+                counters.cb,
+            );
+            CloseHandle(proc_handle);
+            if ok != 0 {
+                total = total.saturating_add(counters.PrivateUsage as u64);
+            }
+        }
+    }
+    total
+}
+
+#[cfg(target_os = "linux")]
+fn sum_linux_pgid_memory_bytes(target_pgid: u32) -> u64 {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return 0;
+    };
+    let mut total_rss_pages: u64 = 0;
+
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid_str) = name.to_str() else {
+            continue;
+        };
+        if !pid_str.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let stat_path = format!("/proc/{}/stat", pid_str);
+        let Ok(content) = std::fs::read_to_string(&stat_path) else {
+            continue;
+        };
+        if let Some((pgid, rss_pages)) = parse_linux_stat_rss(&content)
+            && pgid == target_pgid
+        {
+            total_rss_pages = total_rss_pages.saturating_add(rss_pages);
+        }
+    }
+
+    total_rss_pages.saturating_mul(linux_page_size_bytes())
+}
+
 #[cfg(target_os = "linux")]
 fn sum_linux_pgid_cpu_time_ms(target_pgid: u32) -> Option<u64> {
     let entries = std::fs::read_dir("/proc").ok()?;
@@ -306,6 +467,21 @@ fn sum_linux_pgid_cpu_time_ms(target_pgid: u32) -> Option<u64> {
     Some(total_ticks.saturating_mul(1_000) / ticks_per_sec)
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn parse_linux_stat_rss(stat: &str) -> Option<(u32, u64)> {
+    let close_paren = stat.rfind(')')?;
+    let rest = stat[close_paren + 1..].trim_start();
+    let fields: Vec<&str> = rest.split_whitespace().collect();
+    // After ')': index 0 = state (field 3), index 2 = pgrp (field 5),
+    // index 21 = rss (field 24, resident pages).
+    if fields.len() <= 21 {
+        return None;
+    }
+    let pgid = fields[2].parse::<u32>().ok()?;
+    let rss = fields[21].parse::<u64>().ok()?;
+    Some((pgid, rss))
+}
+
 #[cfg(target_os = "linux")]
 fn parse_linux_stat_cpu(stat: &str) -> Option<(u32, u64, u64, u64, u64)> {
     let close_paren = stat.rfind(')')?;
@@ -332,6 +508,16 @@ fn linux_clock_ticks_per_sec() -> u64 {
     *CLK_TCK.get_or_init(|| {
         let val = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
         if val > 0 { val as u64 } else { 100 }
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn linux_page_size_bytes() -> u64 {
+    use std::sync::OnceLock;
+    static PAGE_SIZE: OnceLock<u64> = OnceLock::new();
+    *PAGE_SIZE.get_or_init(|| {
+        let val = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+        if val > 0 { val as u64 } else { 4096 }
     })
 }
 
@@ -364,5 +550,12 @@ mod tests {
             "1234 (cargo build) R 1000 1234 1000 0 -1 4194304 10 0 0 0 42 8 15 5 20 0 1 0 999";
         let parsed = parse_linux_stat_cpu(sample).expect("parse sample");
         assert_eq!(parsed, (1234, 42, 8, 15, 5));
+    }
+
+    #[test]
+    fn linux_stat_parser_extracts_pgid_and_rss() {
+        let sample = "1234 (cargo build) R 1000 1234 1000 0 -1 4194304 10 0 0 0 42 8 15 5 20 0 1 0 999 8388608 4096 18446744073709551615";
+        let parsed = parse_linux_stat_rss(sample).expect("parse rss sample");
+        assert_eq!(parsed, (1234, 4096));
     }
 }

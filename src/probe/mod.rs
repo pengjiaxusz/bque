@@ -3,7 +3,7 @@ use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 const BYTES_PER_MB: u64 = 1024 * 1024;
 const BYTES_PER_GB: f64 = 1024.0 * 1024.0 * 1024.0;
 
@@ -40,6 +40,19 @@ pub struct HostProbe {
     pub recommended_build_jobs: usize,
     pub default_concurrent_slots: usize,
     pub default_weight: u32,
+}
+
+/// Lightweight, disk-free snapshot of host physical memory, commit headroom,
+/// and OS-level memory pressure signals.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HostMemorySnapshot {
+    pub total_phys_bytes: u64,
+    pub avail_phys_bytes: u64,
+    pub total_commit_bytes: u64,
+    pub avail_commit_bytes: u64,
+    pub low_memory_notification: bool,
+    pub psi_some_avg10: Option<f64>,
+    pub psi_full_avg10: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +136,54 @@ pub fn probe_host(path: Option<&Path>) -> Result<HostProbe> {
     })
 }
 
+/// Query host physical memory, commit headroom, and OS pressure signals without
+/// touching disk/filesystem stats.
+pub fn query_host_memory() -> Result<HostMemorySnapshot> {
+    #[cfg(target_os = "linux")]
+    {
+        let content =
+            std::fs::read_to_string("/proc/meminfo").context("Failed to read /proc/meminfo")?;
+        let mut snap = parse_proc_meminfo_host(&content)?;
+        if let Ok(psi_content) = std::fs::read_to_string("/proc/pressure/memory") {
+            let (some_avg10, full_avg10) = parse_linux_memory_psi(&psi_content);
+            snap.psi_some_avg10 = some_avg10;
+            snap.psi_full_avg10 = full_avg10;
+        }
+        Ok(snap)
+    }
+
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::GetLastError;
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+
+        let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+        status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+
+        let ok = unsafe { GlobalMemoryStatusEx(&mut status) };
+        if ok == 0 {
+            return Err(anyhow!(
+                "GlobalMemoryStatusEx failed (Win32 error: {})",
+                unsafe { GetLastError() }
+            ));
+        }
+
+        let low_memory_notification = query_windows_low_memory_notification();
+        Ok(host_memory_from_windows_status(
+            status.ullTotalPhys,
+            status.ullAvailPhys,
+            status.ullTotalPageFile,
+            status.ullAvailPageFile,
+            low_memory_notification,
+        ))
+    }
+
+    #[cfg(all(not(target_os = "linux"), not(windows)))]
+    {
+        Ok(HostMemorySnapshot::default())
+    }
+}
+
 /// Evaluate preflight thresholds against a probed host profile.
 /// Returns a list of human-readable violation descriptions (empty when all checks pass).
 pub fn evaluate_preflight(
@@ -193,7 +254,7 @@ pub fn format_probe_summary(probe: &HostProbe, theme: &ColorTheme) -> String {
 }
 
 #[cfg(any(target_os = "linux", test))]
-fn parse_proc_meminfo(content: &str) -> Result<MemorySnapshot> {
+fn parse_proc_meminfo_kb(content: &str) -> Result<(u64, u64, u64, u64)> {
     let mut mem_total_kb: Option<u64> = None;
     let mut mem_available_kb: Option<u64> = None;
     let mut mem_free_kb: Option<u64> = None;
@@ -227,10 +288,20 @@ fn parse_proc_meminfo(content: &str) -> Result<MemorySnapshot> {
 
     let total_kb = mem_total_kb.ok_or_else(|| anyhow!("MemTotal not found in /proc/meminfo"))?;
     let available_kb = mem_available_kb.unwrap_or_else(|| {
-        mem_free_kb.unwrap_or(0) + buffers_kb.unwrap_or(0) + cached_kb.unwrap_or(0)
+        mem_free_kb
+            .unwrap_or(0)
+            .saturating_add(buffers_kb.unwrap_or(0))
+            .saturating_add(cached_kb.unwrap_or(0))
     });
     let swap_total = swap_total_kb.unwrap_or(0);
     let swap_free = swap_free_kb.unwrap_or(0).min(swap_total);
+
+    Ok((total_kb, available_kb, swap_total, swap_free))
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_proc_meminfo(content: &str) -> Result<MemorySnapshot> {
+    let (total_kb, available_kb, swap_total, swap_free) = parse_proc_meminfo_kb(content)?;
 
     Ok(MemorySnapshot {
         total_ram_mb: total_kb / 1024,
@@ -238,6 +309,110 @@ fn parse_proc_meminfo(content: &str) -> Result<MemorySnapshot> {
         swap_total_mb: swap_total / 1024,
         swap_available_mb: swap_free / 1024,
     })
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_proc_meminfo_host(content: &str) -> Result<HostMemorySnapshot> {
+    let (total_kb, available_kb, swap_total_kb, swap_free_kb) = parse_proc_meminfo_kb(content)?;
+    let total_phys_bytes = total_kb.saturating_mul(1024);
+    let avail_phys_bytes = available_kb.saturating_mul(1024);
+    let swap_total_bytes = swap_total_kb.saturating_mul(1024);
+    let swap_free_bytes = swap_free_kb.saturating_mul(1024);
+
+    Ok(HostMemorySnapshot {
+        total_phys_bytes,
+        avail_phys_bytes,
+        total_commit_bytes: total_phys_bytes.saturating_add(swap_total_bytes),
+        avail_commit_bytes: avail_phys_bytes.saturating_add(swap_free_bytes),
+        low_memory_notification: false,
+        psi_some_avg10: None,
+        psi_full_avg10: None,
+    })
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_linux_memory_psi(content: &str) -> (Option<f64>, Option<f64>) {
+    let mut some_avg10 = None;
+    let mut full_avg10 = None;
+
+    for line in content.lines() {
+        let mut parts = line.split_whitespace();
+        let Some(kind) = parts.next() else {
+            continue;
+        };
+        let avg10 = parts.find_map(|token| {
+            token
+                .strip_prefix("avg10=")
+                .and_then(|val| val.parse::<f64>().ok())
+        });
+        match kind {
+            "some" => some_avg10 = avg10,
+            "full" => full_avg10 = avg10,
+            _ => {}
+        }
+    }
+
+    (some_avg10, full_avg10)
+}
+
+#[cfg(any(windows, test))]
+fn memory_snapshot_from_windows_status(
+    total_phys: u64,
+    avail_phys: u64,
+    total_page_file: u64,
+    avail_page_file: u64,
+) -> MemorySnapshot {
+    // On Windows, `ullTotalPageFile` is the commit limit (RAM + pagefile) and
+    // `ullAvailPageFile` is remaining commit headroom, NOT `avail_phys + avail_pagefile`.
+    // Never subtract `ullAvailPhys` from `ullAvailPageFile`.
+    let swap_total_bytes = total_page_file.saturating_sub(total_phys);
+    let swap_avail_bytes = avail_page_file.min(swap_total_bytes);
+
+    MemorySnapshot {
+        total_ram_mb: total_phys / BYTES_PER_MB,
+        available_ram_mb: avail_phys / BYTES_PER_MB,
+        swap_total_mb: swap_total_bytes / BYTES_PER_MB,
+        swap_available_mb: swap_avail_bytes / BYTES_PER_MB,
+    }
+}
+
+#[cfg(any(windows, test))]
+fn host_memory_from_windows_status(
+    total_phys: u64,
+    avail_phys: u64,
+    total_page_file: u64,
+    avail_page_file: u64,
+    low_memory_notification: bool,
+) -> HostMemorySnapshot {
+    HostMemorySnapshot {
+        total_phys_bytes: total_phys,
+        avail_phys_bytes: avail_phys,
+        total_commit_bytes: total_page_file,
+        avail_commit_bytes: avail_page_file,
+        low_memory_notification,
+        psi_some_avg10: None,
+        psi_full_avg10: None,
+    }
+}
+
+#[cfg(windows)]
+fn query_windows_low_memory_notification() -> bool {
+    use windows_sys::Win32::Foundation::{BOOL, CloseHandle};
+    use windows_sys::Win32::System::Memory::{
+        CreateMemoryResourceNotification, LowMemoryResourceNotification,
+        QueryMemoryResourceNotification,
+    };
+
+    unsafe {
+        let handle = CreateMemoryResourceNotification(LowMemoryResourceNotification);
+        if handle.is_null() {
+            return false;
+        }
+        let mut low_memory: BOOL = 0;
+        let ok = QueryMemoryResourceNotification(handle, &mut low_memory);
+        CloseHandle(handle);
+        ok != 0 && low_memory != 0
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -263,20 +438,12 @@ fn query_memory() -> Result<MemorySnapshot> {
         ));
     }
 
-    let total_ram_mb = status.ullTotalPhys / BYTES_PER_MB;
-    let available_ram_mb = status.ullAvailPhys / BYTES_PER_MB;
-    let swap_total_bytes = status.ullTotalPageFile.saturating_sub(status.ullTotalPhys);
-    let swap_avail_bytes = status
-        .ullAvailPageFile
-        .saturating_sub(status.ullAvailPhys)
-        .min(swap_total_bytes);
-
-    Ok(MemorySnapshot {
-        total_ram_mb,
-        available_ram_mb,
-        swap_total_mb: swap_total_bytes / BYTES_PER_MB,
-        swap_available_mb: swap_avail_bytes / BYTES_PER_MB,
-    })
+    Ok(memory_snapshot_from_windows_status(
+        status.ullTotalPhys,
+        status.ullAvailPhys,
+        status.ullTotalPageFile,
+        status.ullAvailPageFile,
+    ))
 }
 
 #[cfg(all(not(target_os = "linux"), not(windows)))]
@@ -452,6 +619,13 @@ SwapFree:        3072000 kB
         assert_eq!(snap.available_ram_mb, 8000);
         assert_eq!(snap.swap_total_mb, 4000);
         assert_eq!(snap.swap_available_mb, 3000);
+
+        let host = parse_proc_meminfo_host(sample).expect("parse host meminfo");
+        assert_eq!(host.total_phys_bytes, 16_384_000 * 1024);
+        assert_eq!(host.avail_phys_bytes, 8_192_000 * 1024);
+        assert_eq!(host.total_commit_bytes, (16_384_000 + 4_096_000) * 1024);
+        assert_eq!(host.avail_commit_bytes, (8_192_000 + 3_072_000) * 1024);
+        assert!(!host.low_memory_notification);
     }
 
     #[test]
@@ -469,6 +643,37 @@ SwapFree:              0 kB
         assert_eq!(snap.available_ram_mb, 4000);
         assert_eq!(snap.swap_total_mb, 0);
         assert_eq!(snap.swap_available_mb, 0);
+    }
+
+    #[test]
+    fn test_parse_linux_memory_psi() {
+        let sample = "\
+some avg10=12.50 avg60=4.20 avg300=1.00 total=123456
+full avg10=3.75 avg60=1.10 avg300=0.00 total=45678
+";
+        let (some, full) = parse_linux_memory_psi(sample);
+        assert_eq!(some, Some(12.50));
+        assert_eq!(full, Some(3.75));
+        assert_eq!(parse_linux_memory_psi(""), (None, None));
+    }
+
+    #[test]
+    fn test_windows_memory_status_does_not_subtract_avail_phys() {
+        let gib = 1024 * BYTES_PER_MB;
+        // 16 GiB RAM (10 GiB avail), 20 GiB commit limit (4 GiB pagefile), 8 GiB avail commit.
+        // The old bug did `8 GiB - 10 GiB = 0` for swap_avail_bytes.
+        let snap = memory_snapshot_from_windows_status(16 * gib, 10 * gib, 20 * gib, 8 * gib);
+        assert_eq!(snap.total_ram_mb, 16 * 1024);
+        assert_eq!(snap.available_ram_mb, 10 * 1024);
+        assert_eq!(snap.swap_total_mb, 4 * 1024);
+        assert_eq!(snap.swap_available_mb, 4 * 1024);
+
+        let host = host_memory_from_windows_status(16 * gib, 10 * gib, 20 * gib, 8 * gib, true);
+        assert_eq!(host.total_phys_bytes, 16 * gib);
+        assert_eq!(host.avail_phys_bytes, 10 * gib);
+        assert_eq!(host.total_commit_bytes, 20 * gib);
+        assert_eq!(host.avail_commit_bytes, 8 * gib);
+        assert!(host.low_memory_notification);
     }
 
     #[test]
@@ -511,6 +716,9 @@ SwapFree:              0 kB
         assert!(probe.total_ram_mb > 0);
         assert!(probe.recommended_build_jobs >= 1);
         assert!(!probe.disk_path.is_empty());
+
+        let mem = query_host_memory().expect("live host memory");
+        assert!(mem.total_phys_bytes > 0);
     }
 
     #[test]
