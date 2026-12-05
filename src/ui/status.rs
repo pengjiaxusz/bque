@@ -149,6 +149,9 @@ pub fn render_full_dashboard(
                 format!("held {}", format_duration_secs(elapsed)),
                 format!("started {}", clock(task.start_time)),
             ];
+            if task.memory_bytes > 0 {
+                meta.insert(2, format!("MEM {}", crate::cli::format_bytes(task.memory_bytes)));
+            }
             if let Some(scope) = &task.scope {
                 meta.insert(1, format!("scope={}", scope));
             }

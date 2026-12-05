@@ -118,6 +118,9 @@ bque run --scope web-build -- cmake --build build
 # 自动让槽与看门狗保险丝（非 observer 默认 300s 停滞超时，传 0 关闭；强杀返回 124）
 bque run --yield-after 10 --stall-timeout 300 --max-duration 1800 -- cargo nextest run
 
+# 内存保护（Memory Guard）：可选单任务上限（--max-memory / BQUE_MAX_MEMORY）与默认动态宿主机可用内存底线（--min-free-memory / BQUE_MIN_FREE_MEMORY，默认 max(10% 总内存, 1 GiB)，传 0 关闭；触发返回 137）
+bque run --max-memory 4G --min-free-memory 2G -- cargo build --release
+
 # 观察者模式（仅在状态中登记并限流，不消耗队列预算）
 bque run --observer --desc "开发服务" -- cargo run -q -p xtask -- dev
 ```

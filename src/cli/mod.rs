@@ -5,6 +5,93 @@ use std::path::PathBuf;
 pub const DEFAULT_STALL_TIMEOUT_SECS: u64 = 300;
 /// Environment variable overriding the default CPU stall timeout in seconds.
 pub const STALL_TIMEOUT_ENV: &str = "BQUE_STALL_TIMEOUT";
+/// Environment variable overriding the optional per-task memory cap.
+pub const MAX_MEMORY_ENV: &str = "BQUE_MAX_MEMORY";
+/// Environment variable overriding the dynamic host-pressure memory floor.
+pub const MIN_FREE_MEMORY_ENV: &str = "BQUE_MIN_FREE_MEMORY";
+
+const KIB: u64 = 1024;
+const MIB: u64 = 1024 * KIB;
+const GIB: u64 = 1024 * MIB;
+const TIB: u64 = 1024 * GIB;
+
+/// Parse a human-readable byte size (e.g. `512M`, `4G`, `2GiB`, `1024K`, `0`).
+/// Accepts raw byte counts or binary-unit suffixes (`B`, `K`/`KB`/`KiB`,
+/// `M`/`MB`/`MiB`, `G`/`GB`/`GiB`, `T`/`TB`/`TiB`), case-insensitive.
+pub fn parse_byte_size(raw: &str) -> Result<u64, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Memory size cannot be empty".to_string());
+    }
+
+    let split_idx = trimmed
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(trimmed.len());
+    let (num_part, unit_part) = trimmed.split_at(split_idx);
+    let num_str = num_part.trim();
+    if num_str.is_empty() {
+        return Err(format!(
+            "Invalid memory size '{}': expected a number with optional unit (e.g. 512M, 4G, 2GiB, 0)",
+            raw
+        ));
+    }
+
+    let multiplier: u64 = match unit_part.trim().to_ascii_lowercase().as_str() {
+        "" | "b" => 1,
+        "k" | "kb" | "kib" => KIB,
+        "m" | "mb" | "mib" => MIB,
+        "g" | "gb" | "gib" => GIB,
+        "t" | "tb" | "tib" => TIB,
+        other => {
+            return Err(format!(
+                "Invalid memory size unit '{}' in '{}': expected B, K/KiB, M/MiB, G/GiB, or T/TiB",
+                other, raw
+            ));
+        }
+    };
+
+    if num_str.contains('.') {
+        let val: f64 = num_str.parse().map_err(|_| {
+            format!(
+                "Invalid memory size '{}': expected a non-negative number",
+                raw
+            )
+        })?;
+        if !val.is_finite() || val < 0.0 {
+            return Err(format!(
+                "Invalid memory size '{}': value must be finite and non-negative",
+                raw
+            ));
+        }
+        let bytes = val * (multiplier as f64);
+        if !bytes.is_finite() || bytes > (u64::MAX as f64) {
+            return Err(format!("Memory size '{}' overflows 64-bit byte count", raw));
+        }
+        Ok(bytes.round() as u64)
+    } else {
+        let val: u64 = num_str.parse().map_err(|_| {
+            format!(
+                "Invalid memory size '{}': expected a non-negative integer",
+                raw
+            )
+        })?;
+        val.checked_mul(multiplier)
+            .ok_or_else(|| format!("Memory size '{}' overflows 64-bit byte count", raw))
+    }
+}
+
+/// Format a byte count into a compact human-readable binary unit string.
+pub fn format_bytes(bytes: u64) -> String {
+    if bytes >= GIB {
+        format!("{:.2} GiB", bytes as f64 / GIB as f64)
+    } else if bytes >= MIB {
+        format!("{:.1} MiB", bytes as f64 / MIB as f64)
+    } else if bytes >= KIB {
+        format!("{} KiB", bytes / KIB)
+    } else {
+        format!("{} B", bytes)
+    }
+}
 
 /// Parse `--weight` accepting either named tiers (`light`, `medium`, `heavy`)
 /// or an explicit integer in `1..=100`.
@@ -131,6 +218,14 @@ pub struct RunArgs {
     /// Opt-in hard execution duration limit in seconds (terminates child tree, exit 124)
     #[arg(long)]
     pub max_duration: Option<u64>,
+
+    /// Optional per-task process-tree memory cap (e.g. '512M', '4G', '2GiB', '0' disables; env BQUE_MAX_MEMORY; exit 137)
+    #[arg(long, value_parser = parse_byte_size)]
+    pub max_memory: Option<u64>,
+
+    /// Host available RAM floor for dynamic memory-pressure guard (e.g. '1G', '2GiB', '0' disables; defaults to max(10% RAM, 1 GiB) or BQUE_MIN_FREE_MEMORY; ignored for --observer; exit 137)
+    #[arg(long, value_parser = parse_byte_size)]
+    pub min_free_memory: Option<u64>,
 
     /// CPU rate limit percentage (1-100) enforced via Windows Job Object soft-cap
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..=100))]
@@ -281,5 +376,33 @@ mod tests {
         assert!(parse_weight("0").is_err());
         assert!(parse_weight("101").is_err());
         assert!(parse_weight("tiny").is_err());
+    }
+
+    #[test]
+    fn byte_size_parser_handles_units_zero_and_errors() {
+        assert_eq!(parse_byte_size("0").unwrap(), 0);
+        assert_eq!(parse_byte_size("0G").unwrap(), 0);
+        assert_eq!(parse_byte_size("1024").unwrap(), 1024);
+        assert_eq!(parse_byte_size("1024K").unwrap(), 1024 * 1024);
+        assert_eq!(parse_byte_size("512M").unwrap(), 512 * 1024 * 1024);
+        assert_eq!(parse_byte_size("512mib").unwrap(), 512 * 1024 * 1024);
+        assert_eq!(parse_byte_size("4G").unwrap(), 4 * 1024 * 1024 * 1024);
+        assert_eq!(parse_byte_size("2GiB").unwrap(), 2 * 1024 * 1024 * 1024);
+        assert_eq!(
+            parse_byte_size("1.5G").unwrap(),
+            1536 * 1024 * 1024
+        );
+        assert!(parse_byte_size("").is_err());
+        assert!(parse_byte_size("-5M").is_err());
+        assert!(parse_byte_size("512X").is_err());
+        assert!(parse_byte_size("abc").is_err());
+    }
+
+    #[test]
+    fn format_bytes_outputs_readable_units() {
+        assert_eq!(format_bytes(512), "512 B");
+        assert_eq!(format_bytes(4 * 1024), "4 KiB");
+        assert_eq!(format_bytes(16 * 1024 * 1024), "16.0 MiB");
+        assert_eq!(format_bytes(2 * 1024 * 1024 * 1024), "2.00 GiB");
     }
 }

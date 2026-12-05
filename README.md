@@ -124,6 +124,9 @@ bque run --scope web-build -- cmake --build build
 # Yielding & watchdogs (stall watchdog defaults to 300s; 0 disables; exit 124)
 bque run --yield-after 10 --stall-timeout 300 --max-duration 1800 -- cargo nextest run
 
+# Memory Guard: optional per-task cap (--max-memory / BQUE_MAX_MEMORY) & dynamic host RAM floor (--min-free-memory / BQUE_MIN_FREE_MEMORY; defaults to max(10% RAM, 1 GiB); 0 disables; exit 137)
+bque run --max-memory 4G --min-free-memory 2G -- cargo build --release
+
 # Observer mode (monitored in status without consuming queue budget)
 bque run --observer --desc "Dev server" -- cargo run -q -p xtask -- dev
 ```

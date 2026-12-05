@@ -75,6 +75,8 @@ pub struct TaskState {
     #[serde(default)]
     pub cpu_pct: f64,
     #[serde(default)]
+    pub memory_bytes: u64,
+    #[serde(default)]
     pub low_cpu_secs: u64,
     #[serde(default)]
     pub stall_secs: u64,
@@ -110,6 +112,7 @@ impl TaskState {
             scope,
             activity_state: ActivityState::Active,
             cpu_pct: 0.0,
+            memory_bytes: 0,
             low_cpu_secs: 0,
             stall_secs: 0,
             stall_timeout_secs: None,
@@ -167,6 +170,7 @@ impl LockState {
             scope: None,
             activity_state: ActivityState::Active,
             cpu_pct: 0.0,
+            memory_bytes: 0,
             low_cpu_secs: 0,
             stall_secs: 0,
             stall_timeout_secs: None,
@@ -512,10 +516,12 @@ impl StateStorage {
 
     /// Update a live task's activity metrics, yielding state, optional CPU rate,
     /// and heartbeat in one atomic write.
+    #[allow(clippy::too_many_arguments)]
     pub fn update_task_activity(
         &self,
         pid: u32,
         cpu_pct: f64,
+        memory_bytes: u64,
         low_cpu_secs: u64,
         stall_secs: u64,
         activity_state: ActivityState,
@@ -529,6 +535,7 @@ impl StateStorage {
             return Ok(());
         }
         record.cpu_pct = cpu_pct;
+        record.memory_bytes = memory_bytes;
         record.low_cpu_secs = low_cpu_secs;
         record.stall_secs = stall_secs;
         record.activity_state = activity_state;
@@ -1086,6 +1093,7 @@ mod tests {
             scope: scope.map(String::from),
             activity_state: state,
             cpu_pct: 0.0,
+            memory_bytes: 0,
             low_cpu_secs: 0,
             stall_secs: 0,
             stall_timeout_secs: None,

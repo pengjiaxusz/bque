@@ -1,16 +1,16 @@
 use crate::cli::{
-    CleanArgs, DEFAULT_STALL_TIMEOUT_SECS, LowResourcePolicy, PauseArgs, ProbeArgs, RunArgs,
-    STALL_TIMEOUT_ENV, StatusArgs,
+    CleanArgs, DEFAULT_STALL_TIMEOUT_SECS, LowResourcePolicy, MAX_MEMORY_ENV, MIN_FREE_MEMORY_ENV,
+    PauseArgs, ProbeArgs, RunArgs, STALL_TIMEOUT_ENV, StatusArgs, parse_byte_size,
 };
 use crate::governor::{
     ActivityGovernorConfig, GovernorWorker, activity::sample_system_cpu_load,
-    evaluate_target_cpu_rate,
+    default_min_free_memory_bytes, evaluate_target_cpu_rate,
 };
 use crate::job::{
     CpuTopology, JobObject, ProcessFreezer, apply_process_affinity, apply_process_priority,
 };
 use crate::lock::{NamedMutex, coord_mutex_name};
-use crate::probe::{evaluate_preflight, format_probe_summary, probe_host};
+use crate::probe::{evaluate_preflight, format_probe_summary, probe_host, query_host_memory};
 use crate::runner::{MonitorConfig, execute_child_command, execute_child_command_monitored};
 use crate::state::process::ProcessIdentity;
 use crate::state::{
@@ -53,6 +53,18 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         args.stall_timeout,
         args.observer,
         stall_env.as_deref(),
+        &theme,
+    );
+    let max_mem_env = std::env::var(MAX_MEMORY_ENV).ok();
+    let effective_max_memory =
+        resolve_max_memory(args.max_memory, max_mem_env.as_deref(), &theme);
+    let min_free_env = std::env::var(MIN_FREE_MEMORY_ENV).ok();
+    let total_phys_bytes = query_host_memory().map(|m| m.total_phys_bytes).unwrap_or(0);
+    let effective_min_free_memory = resolve_min_free_memory(
+        args.min_free_memory,
+        args.observer,
+        min_free_env.as_deref(),
+        total_phys_bytes,
         &theme,
     );
 
@@ -276,10 +288,23 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         }
     }
 
-    // Initialize Job Object with CPU rate
+    // Initialize Job Object with CPU rate and optional memory limit
     let job_object = match JobObject::create(None) {
         Ok(job) => {
             let _ = job.set_cpu_rate(target_rate, args.hard_cap);
+            if let Some(max_mem) = effective_max_memory {
+                // Keep a modest kernel commit cushion above the watchdog cap so
+                // gradual allocators are caught with full Memory Guard diagnostics
+                // and exit 137 while sudden spikes remain kernel-bounded.
+                let kernel_cap = max_mem.saturating_add((max_mem / 4).max(4 * 1024 * 1024));
+                if let Err(e) = job.set_memory_limit(kernel_cap) {
+                    eprintln!(
+                        "{} Warning: Failed to set Job Object memory limit: {}",
+                        theme.badge_bque(),
+                        e
+                    );
+                }
+            }
             Some(Arc::new(job))
         }
         Err(e) => {
@@ -325,6 +350,8 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         },
         stall_timeout_secs: effective_stall_timeout,
         max_duration_secs: args.max_duration,
+        max_memory_bytes: effective_max_memory,
+        min_free_memory_bytes: effective_min_free_memory,
     };
 
     let exit_code = execute_child_command_monitored(
@@ -616,6 +643,87 @@ pub fn resolve_stall_timeout(
     Some(DEFAULT_STALL_TIMEOUT_SECS)
 }
 
+/// Resolve the optional per-task memory cap in bytes.
+///
+/// Precedence: CLI `--max-memory` > `BQUE_MAX_MEMORY` > `None`.
+/// A value of `0` disables the cap (`None`). Applies to both normal and `--observer` tasks.
+pub fn resolve_max_memory(
+    cli_value: Option<u64>,
+    env_override: Option<&str>,
+    theme: &ColorTheme,
+) -> Option<u64> {
+    if let Some(val) = cli_value {
+        return if val == 0 { None } else { Some(val) };
+    }
+
+    if let Some(raw) = env_override {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            match parse_byte_size(trimmed) {
+                Ok(0) => return None,
+                Ok(val) => return Some(val),
+                Err(_) => {
+                    eprintln!(
+                        "{} Warning: Invalid {}='{}'; ignoring per-task memory cap.",
+                        theme.badge_bque(),
+                        MAX_MEMORY_ENV,
+                        raw
+                    );
+                }
+            }
+        }
+    }
+
+    None
+}
+
+/// Resolve the host available RAM floor for the dynamic memory-pressure watchdog.
+///
+/// Precedence for non-observer tasks: CLI `--min-free-memory` > `BQUE_MIN_FREE_MEMORY`
+/// > `max(10% of total RAM, 1 GiB)`. A value of `0` disables the watchdog (`None`).
+/// Observer tasks are exempt by default and return `None`.
+pub fn resolve_min_free_memory(
+    cli_value: Option<u64>,
+    observer: bool,
+    env_override: Option<&str>,
+    total_phys_bytes: u64,
+    theme: &ColorTheme,
+) -> Option<u64> {
+    if observer {
+        if cli_value.is_some() {
+            eprintln!(
+                "{} Warning: --min-free-memory is ignored in --observer mode.",
+                theme.badge_bque()
+            );
+        }
+        return None;
+    }
+
+    if let Some(val) = cli_value {
+        return if val == 0 { None } else { Some(val) };
+    }
+
+    if let Some(raw) = env_override {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            match parse_byte_size(trimmed) {
+                Ok(0) => return None,
+                Ok(val) => return Some(val),
+                Err(_) => {
+                    eprintln!(
+                        "{} Warning: Invalid {}='{}'; falling back to default host memory floor.",
+                        theme.badge_bque(),
+                        MIN_FREE_MEMORY_ENV,
+                        raw
+                    );
+                }
+            }
+        }
+    }
+
+    default_min_free_memory_bytes(total_phys_bytes)
+}
+
 #[cfg(test)]
 mod stall_timeout_tests {
     use super::*;
@@ -653,6 +761,53 @@ mod stall_timeout_tests {
         assert!(
             fallback.starts_with("cwd:") || fallback.starts_with("git:"),
             "got {fallback}"
+        );
+    }
+
+    #[test]
+    fn resolves_memory_guard_flags_env_and_observer() {
+        let theme = ColorTheme::new();
+        let gib = 1024 * 1024 * 1024;
+        let mib = 1024 * 1024;
+
+        // Per-task --max-memory
+        assert_eq!(resolve_max_memory(None, None, &theme), None);
+        assert_eq!(resolve_max_memory(Some(0), Some("512M"), &theme), None);
+        assert_eq!(
+            resolve_max_memory(Some(256 * mib), Some("512M"), &theme),
+            Some(256 * mib)
+        );
+        assert_eq!(
+            resolve_max_memory(None, Some("512M"), &theme),
+            Some(512 * mib)
+        );
+        assert_eq!(resolve_max_memory(None, Some("0"), &theme), None);
+        assert_eq!(resolve_max_memory(None, Some("invalid"), &theme), None);
+
+        // Dynamic --min-free-memory
+        assert_eq!(
+            resolve_min_free_memory(None, false, None, 16 * gib, &theme),
+            Some((16 * gib) / 10)
+        );
+        assert_eq!(
+            resolve_min_free_memory(None, false, None, 8 * gib, &theme),
+            Some(gib)
+        );
+        assert_eq!(
+            resolve_min_free_memory(Some(0), false, Some("2G"), 16 * gib, &theme),
+            None
+        );
+        assert_eq!(
+            resolve_min_free_memory(None, false, Some("2G"), 16 * gib, &theme),
+            Some(2 * gib)
+        );
+        assert_eq!(
+            resolve_min_free_memory(None, true, Some("2G"), 16 * gib, &theme),
+            None
+        );
+        assert_eq!(
+            resolve_min_free_memory(Some(2 * gib), true, None, 16 * gib, &theme),
+            None
         );
     }
 }
