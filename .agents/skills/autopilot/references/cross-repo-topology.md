@@ -29,10 +29,9 @@ Whenever an upstream change lands on its default branch (template updates, share
 
 Every single repository—upstream or downstream—must pass the same hard gates and **must actually land on its default branch**:
 1. **Independent Code Review**: Zero blockers or architectural hacks.
-2. **Remote CI Green (`verify-routing`)**:
-   - Public repo → native GitHub Actions CI green;
-   - Private repo → same-org `ci-worker` Commit Statuses (`ci/*`) all green;
-   - Hardware-specific checks (GPU/Vulkan/Win11/Benchmark) → Dagu verified when configured.
+2. **Remote Verification Green (`verify-routing`)**:
+   - PC Dagu configured (default) → Windows + same-machine WSL2 Linux green via Dagu (`dagu` skill), skipping slow cloud CI (trigger cloud CI once right before merge only when hard branch protection requires `ci/*`);
+   - No Dagu configured (fallback) → public repo uses native GitHub Actions CI; private repo uses same-org `ci-worker` Commit Statuses (`ci/*`).
    - **Never force-merge on red checks.**
 3. **Adaptive Default Branch, Mandatory Merge & Post-Merge Verification**:
    - Detect each repo's actual default branch via GitHub API (`main`, `dev`, etc.—never hardcode `main`).
@@ -47,4 +46,3 @@ Every single repository—upstream or downstream—must pass the same hard gates
 If a pain point originates in a **private** downstream application repo and requires changing a **public** upstream library or `pengj-templates`:
 - Issues, PRs, commits, ADRs, and comments pushed to the **public** upstream repository must **never** leak private repo names, business logic, internal paths, or secrets.
 - Land the generic upstream change first, then switch back to the private downstream repo to consume and adapt it.
-
