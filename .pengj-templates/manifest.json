@@ -99,7 +99,7 @@
     ".agents/skills/subrepo-sync/REFERENCE.md": "d042b804ac1d0357020c63494449dc4eb89fae4874036433cd606dedfc0d5254",
     ".agents/skills/subrepo-sync/SKILL.md": "cdb00c3c37cfdf8de167456a0e63a74271e865453ba45a1bac83e03ed0a9a84f",
     ".agents/skills/subrepo-sync/scripts/show-unapplied-commits.ps1": "a78a5dcee485507105820ed2977942c7f6b452831e52342e74aca1b875537ec4",
-    ".agents/skills/template-sync/SKILL.md": "83a72db1ed092e019395e3f493dec086bed8c8e4d312d261b3ee6be7944cbf25",
+    ".agents/skills/template-sync/SKILL.md": "41ad7b088f226aafc085a0960659bdefad30298a91c1eba17b0a0afd461ffec6",
     ".agents/skills/template-sync/scripts/sync-template.ps1": "45b58555f29413f03337fc37ec321ee96c7d43e0e39d86e718ece4b1418baf8c",
     ".agents/skills/verify-routing/SKILL.md": "8b9ebbd51be42a2e3a6c3eacab429ce62c0c7f584f53c2f06be18df28a77dcda",
     ".agents/skills/write-a-skill/SKILL.md": "ff1577145d529ab792c0fb681626fe14d8e33d6c8ff55cb39cae49fdac0c4b17",

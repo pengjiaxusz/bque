@@ -163,6 +163,11 @@ Inspect the CLI execution report:
    - **Strict selective staging**: stage ONLY the paths listed in this run's update report (`[Updated]` / `[Added]` plus `.pengj-templates/manifest.json`). NEVER `git add .` or `git commit -a`, so pre-existing unrelated or dirty working-tree changes are not swept in.
    - **Message language follows the target project**: read `options.commit_zh` from the target's `.pengj-templates/manifest.json`. When true the subject MUST be written in Chinese (see the target's `commit.md` for examples), when false it MUST be English (e.g. `chore: sync layered template updates`). The commit-msg hook enforces this.
    - **Opt out** only when the user explicitly asked not to commit beforehand: pass `-NoCommit` / `-NoPush` to the fast-track script, or skip Step 4 manually. Absent such an explicit instruction, commit and push without asking.
+3. **Post-Sync Mandatory Green-Gate & Direct Merge to Default Branch (Hard Gate)**:
+   - **Never leave a sync PR hanging unmerged**: after completing a template sync, pushing the sync branch, and opening a PR in a downstream repository, leaving an open PR sitting unmerged is strictly prohibited.
+   - **Wait for green CI, then merge directly into the default branch**: you MUST wait for and confirm that all remote CI checks and required gates (e.g. `gate`, `ci-worker`, etc.) are green, then directly merge the PR into the downstream repository's default branch (prefer `squash` / linear merge) so other Agents immediately receive the latest templates and skills.
+   - **Post-merge verification & Issue closure**: after merging, perform a second verification confirming `merged == true` and that the default branch `HEAD` has advanced, then close the corresponding sync Issue (switching its native Status to `Done`, if applicable).
+   - **Sole narrow exceptions**: keeping a Ready PR open is allowed ONLY when GitHub hard branch protection requires external human approval, or when the default branch already has a pre-existing blocking red CI failure unrelated to this template sync — in which case you MUST explicitly report the exact blocker.
 
 <!-- PENGJ_TEMPLATE_END -->
 
