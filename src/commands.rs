@@ -256,7 +256,7 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         observer: args.observer,
     };
 
-    // Set process priority class (Idle by default)
+    // Set process priority class (BelowNormal by default)
     if let Err(e) = apply_process_priority(args.priority) {
         eprintln!(
             "{} Warning: Failed to set priority {:?}: {}",
