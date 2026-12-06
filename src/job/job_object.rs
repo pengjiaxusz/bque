@@ -26,7 +26,12 @@ use windows_sys::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
 };
 #[cfg(windows)]
-use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows_sys::Win32::System::Threading::{
+    OpenProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+    PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION, ProcessPowerThrottling,
+    SetProcessInformation,
+};
 
 pub struct JobObject {
     #[cfg(windows)]
@@ -182,6 +187,34 @@ impl JobObject {
     ///
     /// On Windows, sums `PROCESS_MEMORY_COUNTERS_EX::PrivateUsage` for all PIDs
     /// in the Job Object. On Linux, sums RSS pages across the tracked PGID.
+    /// Disable Windows 11 EcoQoS (execution-speed power throttling) on every
+    /// process currently in this Job Object so background builds are not pinned
+    /// to E-cores on Intel/AMD hybrid CPUs.
+    pub fn disable_eco_qos_for_all_processes(&self) {
+        #[cfg(windows)]
+        {
+            for pid in list_windows_job_pids(self.handle) {
+                unsafe {
+                    let proc_handle = OpenProcess(PROCESS_SET_INFORMATION, 0, pid);
+                    if proc_handle.is_null() {
+                        continue;
+                    }
+                    let mut state: PROCESS_POWER_THROTTLING_STATE = std::mem::zeroed();
+                    state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+                    state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+                    state.StateMask = 0;
+                    let _ = SetProcessInformation(
+                        proc_handle,
+                        ProcessPowerThrottling,
+                        (&raw const state).cast(),
+                        std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
+                    );
+                    CloseHandle(proc_handle);
+                }
+            }
+        }
+    }
+
     pub fn memory_usage_bytes(&self) -> u64 {
         #[cfg(windows)]
         {
@@ -339,9 +372,9 @@ impl Drop for JobObject {
 }
 
 #[cfg(windows)]
-fn sum_windows_job_memory_bytes(handle: HANDLE) -> u64 {
+fn list_windows_job_pids(handle: HANDLE) -> Vec<u32> {
     let mut cap: usize = 64;
-    let pids = loop {
+    let raw_pids = loop {
         // Reserve 2 usize header slots plus `cap` PID entries.
         let mut buf: Vec<usize> = vec![0usize; cap.saturating_add(2)];
         let byte_len = std::mem::size_of_val(buf.as_slice()) as u32;
@@ -366,17 +399,18 @@ fn sum_windows_job_memory_bytes(handle: HANDLE) -> u64 {
             cap = needed.max(cap.saturating_mul(2)).min(16_384);
             continue;
         }
-        return 0;
+        return Vec::new();
     };
+    raw_pids
+        .into_iter()
+        .filter_map(|raw| u32::try_from(raw).ok().filter(|&pid| pid != 0))
+        .collect()
+}
 
+#[cfg(windows)]
+fn sum_windows_job_memory_bytes(handle: HANDLE) -> u64 {
     let mut total: u64 = 0;
-    for raw_pid in pids {
-        let Ok(pid) = u32::try_from(raw_pid) else {
-            continue;
-        };
-        if pid == 0 {
-            continue;
-        }
+    for pid in list_windows_job_pids(handle) {
         unsafe {
             let proc_handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if proc_handle.is_null() {
