@@ -351,6 +351,7 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         max_duration_secs: args.max_duration,
         max_memory_bytes: effective_max_memory,
         min_free_memory_bytes: effective_min_free_memory,
+        disable_eco_qos: !matches!(args.priority, crate::cli::PriorityArg::Idle),
     };
 
     let exit_code = execute_child_command_monitored(

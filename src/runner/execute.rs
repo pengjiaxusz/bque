@@ -65,6 +65,7 @@ pub struct MonitorConfig {
     pub max_duration_secs: Option<u64>,
     pub max_memory_bytes: Option<u64>,
     pub min_free_memory_bytes: Option<u64>,
+    pub disable_eco_qos: bool,
 }
 
 #[cfg(windows)]
@@ -225,6 +226,8 @@ fn execute_child_command_internal(
                     "[bque] Warning: Failed to assign child process to Job Object: {}",
                     e
                 );
+            } else if monitor.as_ref().is_some_and(|m| m.disable_eco_qos) {
+                job.disable_eco_qos_for_all_processes();
             }
         }
         #[cfg(unix)]
@@ -323,6 +326,9 @@ fn run_activity_monitor(
         cfg.max_memory_bytes.is_some() || (!cfg.observer && cfg.min_free_memory_bytes.is_some());
 
     while !stop.load(Ordering::Relaxed) {
+        if cfg.disable_eco_qos {
+            job.disable_eco_qos_for_all_processes();
+        }
         // Sleep in 250ms slices so shutdown is responsive when the child exits.
         let mut slept = Duration::ZERO;
         while slept < SAMPLE_INTERVAL {
