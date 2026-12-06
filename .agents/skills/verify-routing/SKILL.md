@@ -46,7 +46,9 @@ When no Dagu node is configured (or when obtaining a required `ci/*` branch-prot
   1. `<org>/ci-worker-<repo>`
   2. `<org>/ci-worker`
 - All CI Workers are **zero-diff forks** of `pengjiaxusz/ci-worker` driven exclusively by this repository's `.pengj-templates/ci-worker.toml` (Worker Manifest). Never customize workflow files inside the fork.
-- Push the branch first, then trigger the worker via `repository_dispatch` (`event_type: "run-ci"`, payload `{ sha, base_sha, ref, suite }`) or `gh workflow run ci-run.yml --repo <org>/<worker> -f sha=<sha> -f ref=<branch> -f suite=all`.
+- Push the branch first, then choose between **two cloud CI tiers**:
+  - **Debug / Iteration Tier**: When fixing an isolated failure, prefer targeted lightweight runs via `gh workflow run ci-run.yml --repo <org>/<worker> -f sha=<sha> -f ref=<branch> -f jobs=<job_id>` (e.g., the affected shard/job) and/or `-f test_filter='<nextest_expr>'` (automatically skips the gate, does not post Commit Statuses, and runs in an independent concurrency group without cancelling other runs), avoiding a full `suite=all` wait on every edit.
+  - **Pre-Merge Full Tier**: Once targeted debugging passes, run one full pass right before merge via `repository_dispatch` (`event_type: "run-ci"`, payload `{ sha, base_sha, ref, suite }`) or `gh workflow run ci-run.yml --repo <org>/<worker> -f sha=<sha> -f ref=<branch> -f suite=all` to obtain the complete set of `ci/*` Commit Statuses.
 - Poll native Commit Statuses (`ci/*`) on the target repository commit (`GET /repos/<org>/<repo>/commits/<sha>/status`) until all expected contexts settle, and fetch failure logs from the worker run URL when needed.
 
 <!-- PENGJ_TEMPLATE_END -->
