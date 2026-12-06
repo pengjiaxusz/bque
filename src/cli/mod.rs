@@ -185,8 +185,8 @@ pub struct RunArgs {
     #[arg(short = 'd', long)]
     pub desc: Option<String>,
 
-    /// Process priority class
-    #[arg(short = 'p', long, value_enum, default_value = "idle")]
+    /// Process priority class (defaults to below-normal so Windows 11 hybrid CPUs use P-cores + E-cores while still yielding to foreground apps)
+    #[arg(short = 'p', long, value_enum, default_value = "below-normal")]
     pub priority: PriorityArg,
 
     /// Budget weight claimed from the 100-unit host pool (1-100, or light/medium/heavy).
@@ -366,6 +366,15 @@ impl std::fmt::Display for PriorityArg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn run_defaults_to_below_normal_priority() {
+        let cli = Cli::try_parse_from(["bque", "run", "--", "echo", "hello"]).expect("parse cli");
+        match cli.command {
+            Commands::Run(args) => assert_eq!(args.priority, PriorityArg::BelowNormal),
+            other => panic!("expected Run command, got {:?}", other),
+        }
+    }
 
     #[test]
     fn weight_parser_accepts_tiers_and_numeric_values() {

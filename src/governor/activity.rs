@@ -14,9 +14,9 @@ pub struct ActivityGovernorConfig {
     pub moderate_contention_rate: u32,
     /// Target CPU rate when external system load is idle (percentage 1-100)
     pub idle_rate: u32,
-    /// Threshold for moderate external contention (0.0 - 1.0, default 0.25 / 25%)
+    /// Threshold for moderate external contention (0.0 - 1.0, default 0.45 / 45%)
     pub moderate_threshold: f64,
-    /// Threshold for heavy external contention (0.0 - 1.0, default 0.60 / 60%)
+    /// Threshold for heavy external contention (0.0 - 1.0, default 0.75 / 75%)
     pub heavy_threshold: f64,
 }
 
@@ -24,10 +24,10 @@ impl Default for ActivityGovernorConfig {
     fn default() -> Self {
         Self {
             heavy_contention_rate: 35,
-            moderate_contention_rate: 65,
+            moderate_contention_rate: 80,
             idle_rate: 100,
-            moderate_threshold: 0.25,
-            heavy_threshold: 0.60,
+            moderate_threshold: 0.45,
+            heavy_threshold: 0.75,
         }
     }
 }
@@ -173,7 +173,7 @@ mod tests {
     fn test_governor_defaults() {
         let config = ActivityGovernorConfig::default();
         assert_eq!(config.idle_rate, 100);
-        assert_eq!(config.moderate_contention_rate, 65);
+        assert_eq!(config.moderate_contention_rate, 80);
         assert_eq!(config.heavy_contention_rate, 35);
         assert!(config.moderate_threshold < config.heavy_threshold);
     }
@@ -183,8 +183,12 @@ mod tests {
         let config = ActivityGovernorConfig::default();
         // Host is at 85% CPU, all 85% from bque itself -> external is 0% -> stay at 100%.
         assert_eq!(compute_rate_from_external_load(&config, 0.85, 85.0), 100);
-        // Host is at 85% CPU, 20% from bque -> external is 65% -> throttle to 35%.
-        assert_eq!(compute_rate_from_external_load(&config, 0.85, 20.0), 35);
+        // Host is at 50% CPU, 20% from bque -> external is 30% (< 45%) -> stay at 100%.
+        assert_eq!(compute_rate_from_external_load(&config, 0.50, 20.0), 100);
+        // Host is at 75% CPU, 20% from bque -> external is 55% (>= 45%) -> throttle to 80%.
+        assert_eq!(compute_rate_from_external_load(&config, 0.75, 20.0), 80);
+        // Host is at 95% CPU, 15% from bque -> external is 80% (>= 75%) -> throttle to 35%.
+        assert_eq!(compute_rate_from_external_load(&config, 0.95, 15.0), 35);
     }
 
     #[test]
