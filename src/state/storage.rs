@@ -940,17 +940,23 @@ pub fn evaluate_admission(
         if scope.is_some() && earlier.scope.as_deref() == scope {
             return false;
         }
-        // If an earlier waiter has waited past the starvation cap, block backfill.
+        // An earlier waiter blocked by an active task holding its own Scope
+        // cannot run regardless of Budget; do not let it head-of-line block
+        // independent Scopes from backfilling (even past BACKFILL_STARVATION_SECS).
+        let earlier_scope_busy = earlier
+            .scope
+            .as_deref()
+            .is_some_and(|es| active_tasks.iter().any(|t| t.scope.as_deref() == Some(es)));
+        if earlier_scope_busy {
+            continue;
+        }
+        // If an earlier budget-waiting waiter has waited past the starvation cap, block backfill.
         let waited_secs = (now.timestamp() - earlier.queued_at.timestamp()).max(0) as u64;
         if waited_secs >= BACKFILL_STARVATION_SECS {
             return false;
         }
         // If the earlier waiter could also fit right now, let it go first.
-        let earlier_scope_busy = earlier
-            .scope
-            .as_deref()
-            .is_some_and(|es| active_tasks.iter().any(|t| t.scope.as_deref() == Some(es)));
-        if !earlier_scope_busy && effective_used.saturating_add(earlier.weight) <= BUDGET_TOTAL {
+        if effective_used.saturating_add(earlier.weight) <= BUDGET_TOTAL {
             return false;
         }
     }
@@ -1216,6 +1222,63 @@ mod tests {
             30,
             25,
             None,
+            now
+        ));
+    }
+
+    #[test]
+    fn scope_blocked_waiter_past_starvation_cap_allows_independent_scope_backfill() {
+        let now = Utc::now();
+        // Active task in repo-a is Yielding (effective budget 0/100).
+        let active = vec![sample_task(10, 50, Some("repo-a"), ActivityState::Yielding)];
+        // Waiter #1 in repo-a has waited 215s (>= 60s) because repo-a's Scope is busy.
+        // Waiter #2 in repo-b has waited 136s and has an independent Scope.
+        let waiters = vec![
+            sample_waiter(20, 50, Some("repo-a"), now - chrono::Duration::seconds(215)),
+            sample_waiter(30, 50, Some("repo-b"), now - chrono::Duration::seconds(136)),
+        ];
+        // Waiter #1 is still blocked by Scope A.
+        assert!(!evaluate_admission(
+            &active,
+            &waiters,
+            20,
+            50,
+            Some("repo-a"),
+            now
+        ));
+        // Waiter #2 in Scope B must be admitted instead of head-of-line blocked.
+        assert!(evaluate_admission(
+            &active,
+            &waiters,
+            30,
+            50,
+            Some("repo-b"),
+            now
+        ));
+    }
+
+    #[test]
+    fn same_scope_waiters_preserve_strict_fifo_order() {
+        let now = Utc::now();
+        let active: Vec<TaskState> = Vec::new();
+        let waiters = vec![
+            sample_waiter(20, 50, Some("repo-a"), now - chrono::Duration::seconds(90)),
+            sample_waiter(30, 25, Some("repo-a"), now - chrono::Duration::seconds(5)),
+        ];
+        assert!(evaluate_admission(
+            &active,
+            &waiters,
+            20,
+            50,
+            Some("repo-a"),
+            now
+        ));
+        assert!(!evaluate_admission(
+            &active,
+            &waiters,
+            30,
+            25,
+            Some("repo-a"),
             now
         ));
     }

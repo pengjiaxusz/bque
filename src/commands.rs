@@ -4,7 +4,7 @@ use crate::cli::{
 };
 use crate::governor::{
     ActivityGovernorConfig, GovernorWorker, activity::sample_system_cpu_load,
-    default_min_free_memory_bytes, evaluate_target_cpu_rate,
+    default_min_free_memory_bytes, evaluate_target_cpu_rate, has_parallel_memory_headroom,
 };
 use crate::job::{
     CpuTopology, JobObject, ProcessFreezer, apply_process_affinity, apply_process_priority,
@@ -193,6 +193,9 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
             } else {
                 true
             };
+            let mem_headroom_ok = query_host_memory()
+                .map(|host| has_parallel_memory_headroom(&host, effective_min_free_memory))
+                .unwrap_or(true);
 
             let admitted = if let Ok(_coord) =
                 coord_mutex.acquire_with_progress(Duration::from_millis(500), |_| Ok(()))
@@ -204,16 +207,14 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
                     last_heartbeat = Instant::now();
                 }
 
-                let has_busy_active = storage
-                    .list_active_tasks()
-                    .map(|tasks| {
-                        tasks
-                            .iter()
-                            .any(|t| t.activity_state == ActivityState::Active)
-                    })
-                    .unwrap_or(false);
+                let active_tasks = storage.list_active_tasks().unwrap_or_default();
+                let has_any_active = !active_tasks.is_empty();
+                let has_busy_active = active_tasks
+                    .iter()
+                    .any(|t| t.activity_state == ActivityState::Active);
 
                 if (cpu_headroom_ok || !has_busy_active)
+                    && (mem_headroom_ok || !has_any_active)
                     && storage.can_admit(my_pid, effective_weight, effective_scope.as_deref())?
                 {
                     let mut task_state = TaskState::record(

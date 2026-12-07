@@ -28,6 +28,37 @@ pub fn default_min_free_memory_bytes(total_phys_bytes: u64) -> Option<u64> {
     Some((total_phys_bytes / 10).max(ONE_GIB))
 }
 
+/// Compute the default host available RAM headroom required before admitting
+/// an additional concurrent task: `max(25% of total RAM, 4 GiB)`.
+/// Returns `None` if total physical RAM cannot be determined (`0`).
+pub fn default_admission_min_free_memory_bytes(total_phys_bytes: u64) -> Option<u64> {
+    if total_phys_bytes == 0 {
+        return None;
+    }
+    Some((total_phys_bytes / 4).max(4 * ONE_GIB))
+}
+
+/// Returns `true` when the host has enough available memory headroom to admit
+/// an additional concurrent task alongside already-running tasks.
+pub fn has_parallel_memory_headroom(
+    host: &HostMemorySnapshot,
+    min_free_floor: Option<u64>,
+) -> bool {
+    let Some(guard_floor) = min_free_floor.filter(|&v| v > 0) else {
+        return true;
+    };
+    if host.low_memory_notification {
+        return false;
+    }
+    let admission_floor = default_admission_min_free_memory_bytes(host.total_phys_bytes)
+        .map_or(guard_floor, |default_floor| default_floor.max(guard_floor));
+    if host.total_phys_bytes > 0 && host.avail_phys_bytes < admission_floor {
+        return false;
+    }
+    let commit_floor = (admission_floor / 2).max(1);
+    !(host.total_commit_bytes > 0 && host.avail_commit_bytes < commit_floor)
+}
+
 /// Snapshot of an active peer task used for daemonless multi-task victim ranking.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TaskMemoryPeer {
@@ -243,6 +274,48 @@ mod tests {
             default_min_free_memory_bytes(64 * GIB),
             Some((64 * GIB) / 10)
         );
+    }
+
+    #[test]
+    fn parallel_memory_headroom_scales_and_gates_admission() {
+        assert_eq!(default_admission_min_free_memory_bytes(0), None);
+        assert_eq!(
+            default_admission_min_free_memory_bytes(8 * GIB),
+            Some(4 * GIB)
+        );
+        assert_eq!(
+            default_admission_min_free_memory_bytes(16 * GIB),
+            Some(4 * GIB)
+        );
+        assert_eq!(
+            default_admission_min_free_memory_bytes(32 * GIB),
+            Some(8 * GIB)
+        );
+
+        let mut host_32g = HostMemorySnapshot {
+            total_phys_bytes: 32 * GIB,
+            avail_phys_bytes: 10 * GIB,
+            total_commit_bytes: 40 * GIB,
+            avail_commit_bytes: 12 * GIB,
+            low_memory_notification: false,
+            psi_some_avg10: None,
+            psi_full_avg10: None,
+        };
+        let guard_floor = default_min_free_memory_bytes(32 * GIB);
+        assert!(has_parallel_memory_headroom(&host_32g, guard_floor));
+
+        // Below 25% (8 GiB) admission floor -> defer parallel admission.
+        host_32g.avail_phys_bytes = 6 * GIB;
+        assert!(!has_parallel_memory_headroom(&host_32g, guard_floor));
+
+        // Disabling Memory Guard opts out of the admission gate.
+        assert!(has_parallel_memory_headroom(&host_32g, None));
+        assert!(has_parallel_memory_headroom(&host_32g, Some(0)));
+
+        // OS low-memory notification blocks parallel admission even with ample avail RAM.
+        host_32g.avail_phys_bytes = 12 * GIB;
+        host_32g.low_memory_notification = true;
+        assert!(!has_parallel_memory_headroom(&host_32g, guard_floor));
     }
 
     #[test]

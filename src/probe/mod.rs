@@ -97,7 +97,7 @@ pub fn recommend_default_slots(
         return 1;
     }
     let core_slots = (logical_cores / 4).max(1);
-    let ram_slots = ((total_ram_mb / 8_192) as usize).max(1);
+    let ram_slots = ((total_ram_mb / 12_288) as usize).max(1);
     core_slots.min(ram_slots).max(1)
 }
 
@@ -734,21 +734,24 @@ full avg10=3.75 avg60=1.10 avg300=0.00 total=45678
         );
         assert_eq!(default_weight_for_slots(2), 50);
 
-        // 20T / 16GB -> capped by RAM to 2 slots (weight 50)
+        // 20T / 16GB -> capped by 12 GiB/slot RAM budget to 1 slot (weight 100)
         assert_eq!(
             recommend_default_slots(20, 16_384, ResourceTier::Standard),
-            2
+            1
         );
 
-        // 20T / 32GB -> 4 slots (weight 25)
-        assert_eq!(recommend_default_slots(20, 32_768, ResourceTier::Heavy), 4);
-        assert_eq!(default_weight_for_slots(4), 25);
+        // 20T / 24GB -> 2 slots (weight 50)
+        assert_eq!(recommend_default_slots(20, 24_576, ResourceTier::Heavy), 2);
 
-        // 64T / 128GB -> 16 slots (weight 6), no arbitrary upper cap
+        // 20T / 32GB -> 2 slots (weight 50)
+        assert_eq!(recommend_default_slots(20, 32_768, ResourceTier::Heavy), 2);
+        assert_eq!(default_weight_for_slots(2), 50);
+
+        // 64T / 128GB -> 10 slots (weight 10), no arbitrary upper cap
         assert_eq!(
             recommend_default_slots(64, 131_072, ResourceTier::Heavy),
-            16
+            10
         );
-        assert_eq!(default_weight_for_slots(16), 6);
+        assert_eq!(default_weight_for_slots(10), 10);
     }
 }
