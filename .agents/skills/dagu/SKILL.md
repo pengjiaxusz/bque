@@ -97,6 +97,10 @@ steps:
 - **Shared `CARGO_TARGET_DIR` + `sccache` + `bque run --`**:
   - Prefer `pengj-templates-cli worktree target-dir --dir $baseRepo` to reuse the main worktree's warm `target/` cache (fallback: `<ROOT>\.dagu-verify\target\<repo>`). Never create disposable per-PR target directories and never delete the shared target directory.
   - Enable `$env:RUSTC_WRAPPER = "sccache"` when installed, and serialize heavy Rust builds through `bque run --` to prevent starving the host workstation.
+  - **Full-Throttle Concurrency (No Defensive Throttling)**: **Strictly FORBID** hardcoding `CARGO_BUILD_JOBS=1/2/4`, `--build-jobs 1/2`, `-j 4/6`, or `--test-threads=2/4` in Dagu scripts. Leave concurrency unset so Cargo and `cargo-nextest` saturate all host threads; isolate GPU/wall-clock-sensitive tests strictly via `.config/nextest.toml` `test-groups` (`max-threads = 1`), never by throttling the entire build.
+  - **Protect Shared `target/` Fingerprints**: Never override `CARGO_PROFILE_DEV_DEBUG`, `CARGO_PROFILE_TEST_DEBUG`, or force `$env:RUSTC_WRAPPER = ""` when sharing `CARGO_TARGET_DIR`; inconsistent profile/wrapper overrides invalidate cached fingerprints for every other task sharing that `target/`.
+  - **Consolidate `bque run` & Handle `exit 137` Properly**: Group sequential `clippy` + `nextest` commands within one `bque run` invocation instead of fragmenting into 3-4 separate queue waits. If `bque` Memory Guard terminates a run with `exit 137`, **never** slash `--build-jobs 1`—check for concurrent DAGs or WSL2 memory pressure and retry with `--weight heavy` (exclusive slot).
+  - **No Plaintext Secrets in DAG YAML**: Never embed plaintext `GH_TOKEN` or API keys in DAG scripts; reuse the host's authenticated `gh` session or protected local credential files.
 - **In-place Worktree Reuse (Keep on Failure, Clean on Pass)**:
   - Pin one worktree path per PR/Issue (`<ROOT>\.dagu-verify\worktrees\<repo>-pr-<num>`).
   - On failure, keep the worktree intact so retries run incremental rebuilds in seconds.
@@ -110,7 +114,7 @@ steps:
 Run both Windows native and Linux (WSL2 on the same PC1 host) verification inside the same DAG (sequentially or in two steps) to catch cross-platform path, shell, linker (`ld.lld`), and line-ending issues in seconds without waiting for cloud CI:
 
 - **Step 1 (`verify-win`)**: Native Windows `pwsh` step using shared `CARGO_TARGET_DIR` + `sccache` + `bque run --`.
-- **Step 2 (`verify-wsl`)**: Invoke `wsl.exe -e bash -lc '...'` from a `shell: pwsh` step (using a persistent WSL-side worktree and shared Linux `CARGO_TARGET_DIR` under `~/dagu-verify/target/<repo>` + `sccache` + `bque run --`), ending with its own sentinel `echo "DAGU_STEP_DONE_OK:verify-wsl"`.
+- **Step 2 (`verify-wsl`)**: Wrap the `wsl.exe` invocation inside Windows-side `bque run --scope wsl:<repo> -- wsl.exe -e bash -lc '...'` (because Windows `bque` and WSL2 `bque` maintain separate state directories; wrapping on the Windows side unifies both OSes into one host memory/CPU budget pool and prevents dual-OS `exit 137` collisions). Inside WSL2, use a persistent worktree and shared Linux `CARGO_TARGET_DIR` under `~/dagu-verify/target/<repo>` + `sccache`, ending with its own sentinel `echo "DAGU_STEP_DONE_OK:verify-wsl"`.
 
 ## 6. Remote Formatting Loop & Non-Interactive Windows Session Pitfalls
 

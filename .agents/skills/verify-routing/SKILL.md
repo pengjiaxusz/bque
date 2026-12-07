@@ -29,7 +29,7 @@ Before running any build or test command in an unfamiliar or virtualized environ
 ## 2. Primary Remote Route: High-Performance PC Dagu (Default When Configured)
 
 - **Whenever the session or environment provides a high-performance PC Dagu node** (e.g., PC1 via `~/.config/dagu_url` + `~/.config/dagu_token`), **both development verification and final acceptance default to Dagu (Windows + same-machine WSL2 Linux), directly skipping slow cloud CI**.
-- Follow the `dagu` skill strictly: REST API `/api/v1`, `shell: pwsh` + `script: |` + UTF-8 header + `working_dir` + 0-second false-green sentinel, shared `CARGO_TARGET_DIR` + `sccache` + `bque run --`, in-place worktree reuse (keep on failure, clean on pass), and fixed DAG name reuse + cleanup.
+- Follow the `dagu` skill strictly: REST API `/api/v1`, `shell: pwsh` + `script: |` + UTF-8 header + `working_dir` + 0-second false-green sentinel, shared `CARGO_TARGET_DIR` + `sccache` + `bque run --` (full host concurrency—never hardcode `-j 1/2` or `--test-threads=2/4`, never tamper with shared `target/` debug/wrapper flags, wrap `verify-wsl` in Windows `bque`, and never embed plaintext `GH_TOKEN`), in-place worktree reuse (keep on failure, clean on pass), and fixed DAG name reuse + cleanup.
 - **Branch Protection Pass-Through Only**: Only when the target repository has GitHub **hard branch protection** requiring `ci/*` status checks should you trigger cloud CI **once right before merge** (after Dagu is already green) to obtain the required merge status check.
 
 ## 3. Fallback Route: Cloud CI by Repository Visibility (When No Dagu Node Is Available)
