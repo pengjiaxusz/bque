@@ -1,0 +1,66 @@
+name: Ad-hoc Run
+
+# Thin caller for lightweight remote ad-hoc / prototype execution with read-only cache reuse and isolated concurrency.
+on:
+  workflow_dispatch:
+    inputs:
+      cmd:
+        description: "Command to run remotely (passed via env: ADHOC_CMD)"
+        required: true
+        type: string
+      runner:
+        description: "GitHub-hosted runner label (e.g. ubuntu-24.04, windows-latest)"
+        required: false
+        type: string
+        default: "ubuntu-24.04"
+      rust_toolchain:
+        description: "Rust toolchain override (empty = read rust-toolchain.toml or fallback to stable)"
+        required: false
+        type: string
+        default: ""
+      setup_rust:
+        description: "Whether to set up Rust toolchain and read-only cache"
+        required: false
+        type: choice
+        default: "auto"
+        options:
+          - auto
+          - "true"
+          - "false"
+      extra_apt_packages:
+        description: "Extra Linux apt packages (space-separated)"
+        required: false
+        type: string
+        default: ""
+      upload_paths:
+        description: "Optional repo-relative paths to upload as artifacts (comma-separated, 1-day retention)"
+        required: false
+        type: string
+        default: ""
+      timeout_minutes:
+        description: "Timeout in minutes (default: 20)"
+        required: false
+        type: string
+        default: "20"
+
+# Each ad-hoc run gets its own concurrency group so concurrent runs never cancel each other or regular CI.
+concurrency:
+  group: adhoc-${{ github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  adhoc:
+    uses: pengjiaxusz/pengj-templates/.github/workflows/adhoc-run-reusable.yml@main
+    with:
+      cmd: ${{ inputs.cmd }}
+      runner: ${{ inputs.runner || 'ubuntu-24.04' }}
+      project_slug: bque
+      rust_toolchain: ${{ inputs.rust_toolchain || '' }}
+      submodules: false
+      setup_rust: ${{ inputs.setup_rust || 'auto' }}
+      extra_apt_packages: ${{ inputs.extra_apt_packages || '' }}
+      upload_paths: ${{ inputs.upload_paths || '' }}
+      timeout_minutes: ${{ fromJSON(inputs.timeout_minutes || '20') }}

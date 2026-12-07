@@ -34,7 +34,7 @@ jobs:
           # Checkout leaves submodules empty, so a project whose path dependencies live in a submodule cannot even load its workspace — and the failure surfaces as a missing dependency rather than a missing submodule. Harmless for projects without submodules.
           submodules: true
 
-      # Keep `gate` running on every push/PR so the required status check never stalls, but skip Rust/code checks when the diff only touches docs.
+      # Keep `gate` running on every push/PR so the required status check never stalls, but skip Rust/code checks when the diff only touches docs or prototypes.
       - name: Detect code changes
         id: changes
         env:
@@ -54,7 +54,7 @@ jobs:
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             case "$file" in
-              docs/*|.agents/*|.github/pull_request_template.md|LICENSE*)
+              docs/*|.agents/*|prototypes/*|.github/pull_request_template.md|LICENSE*)
                 ;;
               */*)
                 code_changed=true

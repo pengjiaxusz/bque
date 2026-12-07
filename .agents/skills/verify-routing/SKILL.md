@@ -2,8 +2,8 @@
 name: verify-routing
 description: >-
 
-  Verification routing across local machines, low-memory No-Build virtual environments, high-performance remote PC Dagu runners (default when configured: Windows + WSL2 Linux, skipping slow cloud CI), public GitHub Actions CI, and private same-org ci-worker forks. Enforces strict No-Build guardrails (RAM <= 4 GiB or avail < 3 GiB: forbid local cargo check/clippy/test).
-  Triggers: verify, check, test, ci, ci-worker, low memory, no-build, sandbox, remote ci, dagu, pc1, github actions.
+  Verification routing across local machines, low-memory No-Build virtual environments, high-performance remote PC Dagu runners (default when configured: Windows + WSL2 Linux, skipping slow cloud CI), public GitHub Actions CI, private same-org ci-worker forks, and lightweight ad-hoc / prototype runs. Enforces strict No-Build guardrails (RAM <= 4 GiB or avail < 3 GiB: forbid local cargo check/clippy/test).
+  Triggers: verify, check, test, ci, ci-worker, adhoc, prototype, low memory, no-build, sandbox, remote ci, dagu, pc1, github actions.
 
 ---
 
@@ -50,5 +50,10 @@ When no Dagu node is configured (or when obtaining a required `ci/*` branch-prot
   - **Debug / Iteration Tier**: When fixing an isolated failure, prefer targeted lightweight runs via `gh workflow run ci-run.yml --repo <org>/<worker> -f sha=<sha> -f ref=<branch> -f jobs=<job_id>` (e.g., the affected shard/job) and/or `-f test_filter='<nextest_expr>'` (automatically skips the gate, does not post Commit Statuses, and runs in an independent concurrency group without cancelling other runs), avoiding a full `suite=all` wait on every edit.
   - **Pre-Merge Full Tier**: Once targeted debugging passes, run one full pass right before merge via `repository_dispatch` (`event_type: "run-ci"`, payload `{ sha, base_sha, ref, suite }`) or `gh workflow run ci-run.yml --repo <org>/<worker> -f sha=<sha> -f ref=<branch> -f suite=all` to obtain the complete set of `ci/*` Commit Statuses.
 - Poll native Commit Statuses (`ci/*`) on the target repository commit (`GET /repos/<org>/<repo>/commits/<sha>/status`) until all expected contexts settle, and fetch failure logs from the worker run URL when needed.
+
+### C. Lightweight Ad-hoc / Prototype Runs
+- Place scratch experiments under `prototypes/` so regular `ci.yml` (`paths-ignore`) and `gate.yml` (`code_changed`) skip full workspace checks automatically.
+- **Public Repository**: Trigger `gh workflow run adhoc.yml --ref <branch> -f cmd='<command>'` (optional `-f runner=ubuntu-24.04`, `-f setup_rust=auto`, `-f extra_apt_packages='...'`, `-f upload_paths='...'`). It delegates to `adhoc-run-reusable.yml` with read-only `rust-cache` reuse (`save-if: false`), `persist-credentials: false`, an isolated `adhoc-${{ github.run_id }}` concurrency group, and 1-day validated artifact uploads.
+- **Private Repository**: Trigger `gh workflow run adhoc-run.yml --repo <org>/<worker> -f sha=<sha> -f ref=<branch> -f cmd='<command>'` with optional `-f env_preset=<job.id>` to inherit that `[[job]]`'s runner, apt packages, setup commands, env vars, and read-only cache from `.pengj-templates/ci-worker.toml` without touching the main CI matrix or Commit Statuses.
 
 <!-- PENGJ_TEMPLATE_END -->
