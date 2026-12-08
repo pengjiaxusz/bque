@@ -56,4 +56,10 @@ When no Dagu node is configured (or when obtaining a required `ci/*` branch-prot
 - **Public Repository**: Trigger `gh workflow run adhoc.yml --ref <branch> -f cmd='<command>'` (optional `-f runner=ubuntu-24.04`, `-f setup_rust=auto`, `-f extra_apt_packages='...'`, `-f upload_paths='...'`). It delegates to `adhoc-run-reusable.yml` with read-only `rust-cache` reuse (`save-if: false`), `persist-credentials: false`, an isolated `adhoc-${{ github.run_id }}` concurrency group, and 1-day validated artifact uploads.
 - **Private Repository**: Trigger `gh workflow run adhoc-run.yml --repo <org>/<worker> -f sha=<sha> -f ref=<branch> -f cmd='<command>'` with optional `-f env_preset=<job.id>` to inherit that `[[job]]`'s runner, apt packages, setup commands, env vars, and read-only cache from `.pengj-templates/ci-worker.toml` without touching the main CI matrix or Commit Statuses.
 
+
+### D. Live Interactive Windows Desktop (Persistent Dual-Monitor Cloud Debugging)
+- Use only for exploratory GUI, windowing, focus, DPI, or layout debugging where step-by-step visual inspection and incremental rebuilds avoid repeated cold CI starts (~20% of tasks; keep routine regressions in batch CI / `qa-accept`).
+- **Private Repository**: Trigger `live-desktop.yml` on `<org>/<worker>` (`workflow_dispatch` or `repository_dispatch` `run-live-desktop`; supports `env_preset`, `enable_lavapipe=true`, `enable_vdd=true` adding a `1920x1080@60Hz` `\\.\DISPLAY2`, `startup_cmd`, `idle_timeout_minutes=10`, `max_duration_minutes=45`, default `transport=github-relay`).
+- **Public Repository**: Call `pengjiaxusz/pengj-templates/.github/workflows/live-desktop-reusable.yml@main` from a manual `workflow_dispatch` caller workflow.
+- **Agent Control CLI**: Drive the live session with `live_desktop_client.py --repo <owner/repo> --run-id <id> <wait|status|screenshot|window|input|app|exec|git-sync|shutdown>`. Handshakes and screenshots stay strictly inside the target repository's private draft release (`ci-live-sessions`); always invoke `shutdown` immediately when finished.
 <!-- PENGJ_TEMPLATE_END -->
