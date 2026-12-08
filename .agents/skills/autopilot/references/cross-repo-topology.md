@@ -5,7 +5,7 @@ Treat all accessible repositories across the user's personal account and organiz
 ## 1. Dynamic Repository Discovery (Zero Manual Registry)
 
 Whenever an upstream change lands on its default branch (template updates, shared library/subrepo API changes, or shared CI/tooling changes):
-1. Enumerate all accessible repositories via GitHub API across the authenticated user and every accessible organization (`GET /user/repos?affiliation=owner,organization_member&per_page=100`, paginating to completion).
+1. Enumerate accessible repositories with minimal REST quota: if a local/private hub registry (such as a private hub `config/repos.yaml`) or cached GraphQL repository list is available, read it first; otherwise query via GraphQL (separate 5,000 pts/h bucket) or paginate `GET /user/repos?affiliation=owner,organization_member&per_page=100` once per session.
 2. **Automatic Exclusions**:
    - Skip `archived == true` repositories;
    - Skip `fork == true` repositories and `ci-worker*` proxy repositories;
