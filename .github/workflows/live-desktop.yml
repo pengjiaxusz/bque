@@ -1,21 +1,34 @@
-name: Live Windows Desktop
+name: Live DevBox Pool & Desktop
 
-# Thin caller for on-demand persistent Windows 2025 interactive desktop debugging (Lavapipe Vulkan 1.3 + VDD 1080p dual monitor).
+# Thin caller for cross-platform Warm DevBox Pool sessions (Linux headless/Xvfb desktop & Windows build/dual-monitor desktop) with CARGO_INCREMENTAL=1 and exit Cargo.lock dependency cache writeback.
 on:
   workflow_dispatch:
     inputs:
-      runner:
-        description: "Windows runner label (default: windows-2025)"
+      os_mode:
+        description: "Target OS mode: linux (fast headless default) or windows (interactive desktop)"
+        required: false
+        type: choice
+        default: "linux"
+        options:
+          - linux
+          - windows
+      enable_desktop:
+        description: "Enable interactive desktop (empty = auto: false on linux, true on windows; or true/false)"
         required: false
         type: string
-        default: "windows-2025"
+        default: ""
+      runner:
+        description: "Optional runner label override (empty = ubuntu-24.04 for linux, windows-2025 for windows)"
+        required: false
+        type: string
+        default: ""
       rust_toolchain:
         description: "Rust toolchain override (empty = auto)"
         required: false
         type: string
         default: ""
       setup_rust:
-        description: "Install Rust toolchain and read-only cache"
+        description: "Install Rust toolchain and dependency cache"
         required: false
         type: choice
         default: "auto"
@@ -23,18 +36,23 @@ on:
           - auto
           - "true"
           - "false"
+      cargo_incremental:
+        description: "Enforce CARGO_INCREMENTAL=1 and disable sccache during builds"
+        required: false
+        type: boolean
+        default: true
       enable_lavapipe:
-        description: "Install Mesa3D Windows Lavapipe Vulkan 1.3 ICD"
+        description: "Enable Mesa Lavapipe software Vulkan 1.3 ICD when desktop is enabled"
         required: false
         type: boolean
         default: true
       enable_vdd:
-        description: "Install Virtual Display Driver (1920x1080@60Hz secondary monitor)"
+        description: "Windows desktop only: install Virtual Display Driver (1920x1080@60Hz secondary monitor)"
         required: false
         type: boolean
         default: true
       startup_cmd:
-        description: "Optional one-time PowerShell command before opening bridge"
+        description: "Optional one-time command before opening bridge"
         required: false
         type: string
         default: ""
@@ -47,15 +65,15 @@ on:
           - github-relay
           - cloudflared
       idle_timeout_minutes:
-        description: "Auto-shutdown after N idle minutes (1..30, default 10)"
+        description: "Smart idle auto-shutdown minutes (1..120, default 20)"
         required: false
         type: string
-        default: "10"
+        default: "20"
       max_duration_minutes:
-        description: "Hard session limit in minutes (5..90, default 45)"
+        description: "Soft session limit before draining in minutes (5..345, default 330)"
         required: false
         type: string
-        default: "45"
+        default: "330"
 
 concurrency:
   group: live-desktop-${{ github.run_id }}
@@ -68,14 +86,17 @@ jobs:
   desktop:
     uses: pengjiaxusz/pengj-templates/.github/workflows/live-desktop-reusable.yml@main
     with:
-      runner: ${{ inputs.runner || 'windows-2025' }}
+      os_mode: ${{ inputs.os_mode || 'linux' }}
+      enable_desktop: ${{ inputs.enable_desktop || '' }}
+      runner: ${{ inputs.runner || '' }}
       project_slug: bque
       rust_toolchain: ${{ inputs.rust_toolchain || '' }}
       submodules: "false"
       setup_rust: ${{ inputs.setup_rust || 'auto' }}
+      cargo_incremental: ${{ inputs.cargo_incremental }}
       enable_lavapipe: ${{ inputs.enable_lavapipe }}
       enable_vdd: ${{ inputs.enable_vdd }}
       startup_cmd: ${{ inputs.startup_cmd || '' }}
       transport: ${{ inputs.transport || 'github-relay' }}
-      idle_timeout_minutes: ${{ inputs.idle_timeout_minutes || '10' }}
-      max_duration_minutes: ${{ inputs.max_duration_minutes || '45' }}
+      idle_timeout_minutes: ${{ inputs.idle_timeout_minutes || '20' }}
+      max_duration_minutes: ${{ inputs.max_duration_minutes || '330' }}
