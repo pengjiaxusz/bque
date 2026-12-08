@@ -57,13 +57,14 @@ on:
         type: string
         default: ""
       transport:
-        description: "Control transport: github-relay (default) or cloudflared"
+        description: "Control transport: auto (default, cloudflared with ETag github-relay fallback), cloudflared, or github-relay"
         required: false
         type: choice
-        default: "github-relay"
+        default: "auto"
         options:
-          - github-relay
+          - auto
           - cloudflared
+          - github-relay
       idle_timeout_minutes:
         description: "Smart idle auto-shutdown minutes (1..120, default 20)"
         required: false
@@ -97,6 +98,6 @@ jobs:
       enable_lavapipe: ${{ inputs.enable_lavapipe }}
       enable_vdd: ${{ inputs.enable_vdd }}
       startup_cmd: ${{ inputs.startup_cmd || '' }}
-      transport: ${{ inputs.transport || 'github-relay' }}
+      transport: ${{ inputs.transport || 'auto' }}
       idle_timeout_minutes: ${{ inputs.idle_timeout_minutes || '20' }}
       max_duration_minutes: ${{ inputs.max_duration_minutes || '330' }}
