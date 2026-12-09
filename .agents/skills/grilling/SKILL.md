@@ -29,3 +29,19 @@ Each round the user answers reshapes the tree: settled decisions push the fronti
 Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment (filesystem, tools, etc.), dispatch a sub-agent with a fresh context window to find it; don't ask the user for anything you could look up yourself. Don't block on it: a running exploration is an unsettled prerequisite, so only the questions downstream of it wait for the sub-agent to report; ask the rest of the frontier now. The _decisions_ are the user's: put each to them and wait.
 
 The session is done when the frontier is empty: every branch of the design tree visited, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
+
+## Autopilot Adversarial Dual-Agent Mode (Griller Subagent ↔ Commander)
+
+All interactive human-interview rules above remain unchanged for manual `/grill-me` invocations. When spawned as a fresh-context **Griller Subagent** under **`autopilot`**:
+1. **Batched Rounds (3–5 Questions, Max 2–3 Rounds)**: Adopt a strict Staff Engineer posture, verify codebase facts directly first, and send Commander the **3–5 sharpest unresolved decisions** per round using the `❓ Q1 / ➡️` format (each backed by code evidence and a concrete recommendation). Commander replies decisively via `send_message` using global context, closed Research/Prototype evidence, and ADR/GLOSSARY constraints.
+2. **Convergence Sentinel (`GRILL_CONVERGED`) & Decision Record**: As soon as no blocking ambiguities remain (within **2–3 rounds**), end the exchange by outputting the exact sentinel line `GRILL_CONVERGED` followed by a structured **Grill Decision Record**:
+   ```markdown
+   GRILL_CONVERGED
+
+   ## Grill Decision Record
+   - **Settled Decisions**: <bullet list of locked decisions + rationale>
+   - **Rejected Options**: <options ruled out + evidence>
+   - **ADR / GLOSSARY Updates**: <required doc/term updates, or None>
+   - **Residual Constraints**: <guardrails / non-overlapping boundaries for `to-spec` & `to-tickets`>
+   ```
+3. **Human Escalation Boundary**: Never pause for routine engineering tradeoffs. Escalate to the human **only** if a question hits an `autopilot` hard circuit breaker (irreversible persistent/database data risk, external billing/credentials, or a pure subjective `S3` aesthetic call).

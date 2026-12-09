@@ -167,6 +167,10 @@ jobs:
           exit "$status"
 
       # The local pre-commit hook formats the staged Rust files; without the CLI that never happens, so the server checks it.
+      - name: Check Cargo.lock consistency
+        if: steps.changes.outputs.code_changed == 'true'
+        run: cargo metadata --locked --format-version 1 >/dev/null
+
       - name: Check the formatting
         if: steps.changes.outputs.code_changed == 'true'
         run: cargo fmt --all -- --check

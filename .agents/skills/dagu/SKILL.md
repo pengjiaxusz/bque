@@ -8,6 +8,7 @@ description: >-
 ---
 
 <!-- PENGJ_TEMPLATE_START -->
+
 # Dagu — High-Performance Remote PC Runner Protocol
 
 Use this skill whenever a high-performance PC Dagu node (e.g., PC1 over Tailscale Funnel) is configured in the session or environment (`~/.config/dagu_url` + `~/.config/dagu_token`). Dagu directly replaces slow cloud CI for both development verification and final acceptance across **Windows + same-machine WSL2 Linux**.
@@ -139,4 +140,5 @@ Run both Windows native and Linux (WSL2 on the same PC1 host) verification insid
 
 - **Remote `rustfmt` loop for `rustfmt`-less sandboxes**: When `cargo fmt --all -- --check` fails and the cloud sandbox lacks `rustfmt`, run `cargo fmt --all` directly on PC1 Dagu and emit a unified patch (`git diff`)—or push/sync the branch—then apply it cleanly. **Never** hand-edit formatting line by line from a check diff.
 - **Headless / non-interactive Windows service session GPU tests**: Dagu runs inside a non-interactive Windows service session without an interactive desktop. When running GPU or headless L3 tests, explicitly set `$env:UNBOUND_TEST_GPU = "cpu"` (`UNBOUND_TEST_GPU=cpu`) to prevent Vulkan initialization from silently aborting with exit code `0xffffffff`.
+
 <!-- PENGJ_TEMPLATE_END -->

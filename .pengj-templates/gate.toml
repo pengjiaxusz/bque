@@ -34,6 +34,15 @@
 #                           PENGJ_GATE_SKIP_PREPUSH_COMMANDS=1 in constrained
 #                           environments to skip custom commands while keeping built-in
 #                           checks active.
+#   test_layout.forbid_scattered_dirs
+#                           optional list of crate integration test directories (e.g.
+#                           ["crates/core/tests"]) where scattered top-level *.rs
+#                           files are forbidden to avoid compiling dozens of test
+#                           binaries. Empty = disabled.
+#   test_layout.allowed_top_level_files
+#                           whitelist of top-level *.rs entry files allowed inside
+#                           forbid_scattered_dirs (default: main.rs, integration.rs,
+#                           common.rs).
 #
 # Editing this block is pointless — the next `update` overwrites it. Edit the values.
 # Only keys below the block: prose sitting outside it would be frozen forever, which is

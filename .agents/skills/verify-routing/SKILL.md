@@ -1,11 +1,14 @@
 ---
 name: verify-routing
 description: >-
+
   Verification routing across local machines, low-memory No-Build virtual environments, high-performance remote PC Dagu runners (default when configured: Windows + WSL2 Linux, skipping slow cloud CI), public GitHub Actions CI, private same-org ci-worker forks, and lightweight ad-hoc / prototype runs. Enforces strict No-Build guardrails (RAM <= 4 GiB or avail < 3 GiB: forbid local cargo check/clippy/test).
   Triggers: verify, check, test, ci, ci-worker, adhoc, prototype, low memory, no-build, sandbox, remote ci, dagu, pc1, github actions.
+
 ---
 
 <!-- PENGJ_TEMPLATE_START -->
+
 # Verify Routing — Environment Tiers, Dagu-First & Cloud CI Fallback
 
 Route build and test verification by **execution environment resources**, **available high-performance Dagu runner**, and **repository visibility**, preventing OOM/disk exhaustion in lightweight sandboxes while keeping iteration fast and reproducible.
@@ -67,4 +70,5 @@ When no Dagu node is configured (or when obtaining a required `ci/*` branch-prot
   3. **In-Place Merge & Final Check**: Before merging to `main`, run `sync merge_main` (enforces `git status --porcelain` cleanliness check) on the live worker and pass final tests there.
   4. **Release (Not Destroy)**: Run `release --owner <agent-id>` to auto-clean tracked/untracked source changes (`git reset --hard && git clean -fd`) while **preserving `target/`**, returning the worker to `idle` for the next task. Use `shutdown` only when intentionally scaling down.
 - **Lifecycle & Cache Hygiene**: Smart idle auto-shutdown defaults to **20 minutes** (paused during active `exec`, adjustable via `set-idle-timeout`); soft duration limit defaults to **330 minutes (5.5h)** entering `draining` (`max_duration_reached: true`) for clean handoff; exit stage (`if: always()`) writes back only `Cargo.lock`-hashed third-party Cargo dependency caches and never caches workspace `incremental/` directories.
+
 <!-- PENGJ_TEMPLATE_END -->

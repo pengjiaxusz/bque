@@ -8,6 +8,7 @@
 # The gate lives in `pengj-templates-cli` and nowhere else: this hook only finds the binary and hands the work to `pengj-templates-cli gate hook pre-commit`. One binary covers the template engine, the MCP installer and the commit gate. No CLI means no rule set, so the commit is blocked with install instructions instead of being let through by a check that cannot run.
 
 set -e
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
 root=$(git rev-parse --show-toplevel)
 cd "$root"
