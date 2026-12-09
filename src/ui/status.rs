@@ -125,9 +125,13 @@ pub fn render_full_dashboard(
 
         for task in &status.active_tasks {
             let elapsed = (Utc::now().timestamp() - task.start_time.timestamp()).max(0) as u64;
-            let badge = match task.activity_state {
-                ActivityState::Active => Some(theme.bold_green("[ACTIVE]")),
-                ActivityState::Yielding => Some(theme.bold_yellow("[YIELDING]")),
+            let badge = if task.memory_frozen {
+                Some(theme.bold_magenta("[MEM-FROZEN]"))
+            } else {
+                match task.activity_state {
+                    ActivityState::Active => Some(theme.bold_green("[ACTIVE]")),
+                    ActivityState::Yielding => Some(theme.bold_yellow("[YIELDING]")),
+                }
             };
             body_lines.push(headline(
                 theme,
