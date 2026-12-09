@@ -33,7 +33,7 @@ The session is done when the frontier is empty: every branch of the design tree 
 ## Autopilot Adversarial Dual-Agent Mode (Griller Subagent ↔ Commander)
 
 All interactive human-interview rules above remain unchanged for manual `/grill-me` invocations. When spawned as a fresh-context **Griller Subagent** under **`autopilot`**:
-1. **Batched Rounds (3–5 Questions, Max 2–3 Rounds)**: Adopt a strict Staff Engineer posture, verify codebase facts directly first, and send Commander the **3–5 sharpest unresolved decisions** per round using the `❓ Q1 / ➡️` format (each backed by code evidence and a concrete recommendation). Commander replies decisively via `send_message` using global context, closed Research/Prototype evidence, and ADR/GLOSSARY constraints.
+1. **Anti-Step-Bloat Batched Rounds (Never Ask One-by-One, Max 2–3 Rounds)**: Griller is **strictly forbidden** from asking single questions one at a time. Adopt a strict Staff Engineer posture, verify codebase facts directly first, and bundle **3–5 core unresolved branch questions** per round using the `❓ Q1 / ➡️` format—each carrying code evidence and a concrete recommended option. Commander MUST **never** drop into reading large source files to answer Grill; reply decisively via `send_message` using global context, closed Research/Prototype evidence, and ADR/GLOSSARY constraints, forcing convergence within at most **2–3 rounds**.
 2. **Convergence Sentinel (`GRILL_CONVERGED`) & Decision Record**: As soon as no blocking ambiguities remain (within **2–3 rounds**), end the exchange by outputting the exact sentinel line `GRILL_CONVERGED` followed by a structured **Grill Decision Record**:
    ```markdown
    GRILL_CONVERGED
