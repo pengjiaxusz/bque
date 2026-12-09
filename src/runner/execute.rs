@@ -461,6 +461,20 @@ fn run_activity_monitor(
                                 format_bytes(used),
                                 victim_rank
                             );
+                        } else {
+                            eprintln!(
+                                "[bque] Memory Guard: {} host memory pressure (host available {}, floor {}, process tree {}, victim rank #{}); auto-freeze failed, falling back to terminating child process tree (exit {}).",
+                                pressure,
+                                format_bytes(avail_phys_bytes),
+                                format_bytes(min_free_bytes),
+                                format_bytes(used),
+                                victim_rank,
+                                MEMORY_GUARD_EXIT_CODE
+                            );
+                            termination_exit_code.store(MEMORY_GUARD_EXIT_CODE, Ordering::SeqCst);
+                            let _ = job.terminate(MEMORY_GUARD_EXIT_CODE as u32);
+                            freeze_session.thaw();
+                            return;
                         }
                     }
                     MemoryGuardDecision::AutoThawHostPressure => {

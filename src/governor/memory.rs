@@ -336,10 +336,23 @@ impl MemoryGuardEvaluator {
             }
             MemoryPressureLevel::Soft => {
                 // L1 Soft: admission controller blocks new parallel tasks; in-flight
-                // tasks continue. If already auto-frozen from an earlier Warn, stay
-                // frozen until pressure fully recovers to Normal to avoid oscillation.
+                // tasks continue. If already auto-frozen from an earlier Warn, thaw
+                // immediately once no eligible peer remains or once the 8s freeze
+                // grace expires so the task can never livelock in Soft pressure.
                 self.warn_since = None;
                 self.critical_since = None;
+                if is_memory_frozen {
+                    let has_eligible_peer = peers.iter().any(|p| {
+                        p.pid != my_pid && p.memory_bytes >= self.config.min_task_contribution_bytes
+                    });
+                    let frozen_start = *self.auto_frozen_since.get_or_insert(now);
+                    let grace_elapsed = now.saturating_duration_since(frozen_start)
+                        >= self.config.freeze_grace_duration;
+                    if !has_eligible_peer || grace_elapsed {
+                        self.auto_frozen_since = None;
+                        return MemoryGuardDecision::AutoThawHostPressure;
+                    }
+                }
                 return MemoryGuardDecision::Allow;
             }
             MemoryPressureLevel::Warn | MemoryPressureLevel::Critical => {}
@@ -787,6 +800,145 @@ mod tests {
                 &ok_host,
                 &peers,
                 t0 + Duration::from_secs(6),
+                true
+            ),
+            MemoryGuardDecision::AutoThawHostPressure
+        );
+    }
+
+    #[test]
+    fn soft_pressure_after_auto_freeze_thaws_immediately_when_peer_exits() {
+        let mut eval = MemoryGuardEvaluator::new(default_cfg());
+        let mut warn_host = healthy_host();
+        warn_host.avail_phys_bytes = 400 * MIB;
+        let mut soft_host = healthy_host();
+        soft_host.avail_phys_bytes = 800 * MIB;
+
+        let peers = [
+            TaskMemoryPeer {
+                pid: 101,
+                memory_bytes: GIB,
+                start_time_secs: 100,
+            },
+            TaskMemoryPeer {
+                pid: 102,
+                memory_bytes: 2 * GIB,
+                start_time_secs: 200,
+            },
+        ];
+
+        let t0 = Instant::now();
+        assert_eq!(
+            eval.evaluate(102, 2 * GIB, 200, &warn_host, &peers, t0, false),
+            MemoryGuardDecision::Allow
+        );
+        assert_eq!(
+            eval.evaluate(
+                102,
+                2 * GIB,
+                200,
+                &warn_host,
+                &peers,
+                t0 + Duration::from_secs(2),
+                false
+            ),
+            MemoryGuardDecision::AutoFreezeHostPressure {
+                task_memory_bytes: 2 * GIB,
+                avail_phys_bytes: 400 * MIB,
+                min_free_bytes: 512 * MIB,
+                victim_rank: 1,
+                pressure: MemoryPressureLevel::Warn,
+            }
+        );
+
+        // Pressure drops to Soft and peer 101 exits (only self remains) -> immediate AutoThaw.
+        let solo_peers = [TaskMemoryPeer {
+            pid: 102,
+            memory_bytes: 2 * GIB,
+            start_time_secs: 200,
+        }];
+        assert_eq!(
+            eval.evaluate(
+                102,
+                2 * GIB,
+                200,
+                &soft_host,
+                &solo_peers,
+                t0 + Duration::from_secs(3),
+                true
+            ),
+            MemoryGuardDecision::AutoThawHostPressure
+        );
+    }
+
+    #[test]
+    fn soft_pressure_after_auto_freeze_thaws_after_8s_grace_with_peer_active() {
+        let mut eval = MemoryGuardEvaluator::new(default_cfg());
+        let mut warn_host = healthy_host();
+        warn_host.avail_phys_bytes = 400 * MIB;
+        let mut soft_host = healthy_host();
+        soft_host.avail_phys_bytes = 800 * MIB;
+
+        let peers = [
+            TaskMemoryPeer {
+                pid: 101,
+                memory_bytes: GIB,
+                start_time_secs: 100,
+            },
+            TaskMemoryPeer {
+                pid: 102,
+                memory_bytes: 2 * GIB,
+                start_time_secs: 200,
+            },
+        ];
+
+        let t0 = Instant::now();
+        assert_eq!(
+            eval.evaluate(102, 2 * GIB, 200, &warn_host, &peers, t0, false),
+            MemoryGuardDecision::Allow
+        );
+        assert_eq!(
+            eval.evaluate(
+                102,
+                2 * GIB,
+                200,
+                &warn_host,
+                &peers,
+                t0 + Duration::from_secs(2),
+                false
+            ),
+            MemoryGuardDecision::AutoFreezeHostPressure {
+                task_memory_bytes: 2 * GIB,
+                avail_phys_bytes: 400 * MIB,
+                min_free_bytes: 512 * MIB,
+                victim_rank: 1,
+                pressure: MemoryPressureLevel::Warn,
+            }
+        );
+
+        // Frozen for 7.5s in Soft with peer still active -> stays frozen (anti-oscillation).
+        assert_eq!(
+            eval.evaluate(
+                102,
+                2 * GIB,
+                200,
+                &soft_host,
+                &peers,
+                t0 + Duration::from_millis(9_500),
+                true
+            ),
+            MemoryGuardDecision::Allow
+        );
+
+        // Frozen for full 8s (t = 10s) in Soft -> AutoThaw to prevent indefinite livelock.
+        assert_eq!(
+            eval.evaluate(
+                102,
+                2 * GIB,
+                200,
+                &soft_host,
+                &peers,
+                t0 + Duration::from_secs(10),
                 true
             ),
             MemoryGuardDecision::AutoThawHostPressure
