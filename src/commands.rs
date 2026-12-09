@@ -681,7 +681,7 @@ pub fn resolve_max_memory(
 /// Resolve the host available RAM floor for the dynamic memory-pressure watchdog.
 ///
 /// Precedence for non-observer tasks: CLI `--min-free-memory`, then `BQUE_MIN_FREE_MEMORY`,
-/// then `max(10% of total RAM, 1 GiB)`. A value of `0` disables the watchdog (`None`).
+/// then the fixed 512 MiB baseline floor. A value of `0` disables the watchdog (`None`).
 /// Observer tasks are exempt by default and return `None`.
 pub fn resolve_min_free_memory(
     cli_value: Option<u64>,
@@ -785,14 +785,14 @@ mod stall_timeout_tests {
         assert_eq!(resolve_max_memory(None, Some("0"), &theme), None);
         assert_eq!(resolve_max_memory(None, Some("invalid"), &theme), None);
 
-        // Dynamic --min-free-memory
+        // Dynamic --min-free-memory (fixed 512 MiB baseline regardless of total RAM)
         assert_eq!(
             resolve_min_free_memory(None, false, None, 16 * gib, &theme),
-            Some((16 * gib) / 10)
+            Some(512 * mib)
         );
         assert_eq!(
             resolve_min_free_memory(None, false, None, 8 * gib, &theme),
-            Some(gib)
+            Some(512 * mib)
         );
         assert_eq!(
             resolve_min_free_memory(Some(0), false, Some("2G"), 16 * gib, &theme),

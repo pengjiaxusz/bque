@@ -82,6 +82,9 @@ pub struct TaskState {
     pub stall_secs: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stall_timeout_secs: Option<u64>,
+    /// True while this task is auto-frozen by Memory Guard (distinct from manual `bque pause`).
+    #[serde(default)]
+    pub memory_frozen: bool,
     #[serde(default)]
     pub identity: Option<ProcessIdentity>,
     #[serde(default)]
@@ -116,6 +119,7 @@ impl TaskState {
             low_cpu_secs: 0,
             stall_secs: 0,
             stall_timeout_secs: None,
+            memory_frozen: false,
             identity: ProcessIdentity::capture(pid),
             heartbeat: Some(Utc::now()),
         }
@@ -174,6 +178,7 @@ impl LockState {
             low_cpu_secs: 0,
             stall_secs: 0,
             stall_timeout_secs: None,
+            memory_frozen: false,
             identity: self.identity,
             heartbeat: self.heartbeat,
         }
@@ -550,6 +555,21 @@ impl StateStorage {
     pub fn is_host_frozen(&self) -> bool {
         self.load_bench_state().ok().flatten().is_some()
             || self.load_pause_state().ok().flatten().is_some()
+    }
+
+    /// Persist whether a task is currently auto-frozen by Memory Guard,
+    /// kept distinct from global manual pause (`pause_state.json`).
+    pub fn set_task_memory_frozen(&self, pid: u32, memory_frozen: bool) -> Result<()> {
+        let path = self.task_file_path(pid);
+        let Some(mut record) = load_json_file::<TaskState>(&path) else {
+            return Ok(());
+        };
+        if record.pid != pid {
+            return Ok(());
+        }
+        record.memory_frozen = memory_frozen;
+        record.heartbeat = Some(Utc::now());
+        atomic_write(&path, &to_json(&record)?)
     }
 
     pub fn update_task_cpu_rate(&self, pid: u32, cpu_rate: u32) -> Result<()> {
@@ -1103,6 +1123,7 @@ mod tests {
             low_cpu_secs: 0,
             stall_secs: 0,
             stall_timeout_secs: None,
+            memory_frozen: false,
             identity: None,
             heartbeat: Some(Utc::now()),
         }
@@ -1281,5 +1302,72 @@ mod tests {
             Some("repo-a"),
             now
         ));
+    }
+
+    #[test]
+    fn set_task_memory_frozen_is_distinct_from_host_pause() {
+        let stamp = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!(
+            "bque_storage_mem_frozen_{}_{}",
+            std::process::id(),
+            stamp
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("tasks")).expect("create tasks dir");
+        fs::create_dir_all(root.join("waiters")).expect("create waiters dir");
+        fs::create_dir_all(root.join("observers")).expect("create observers dir");
+
+        let storage = StateStorage {
+            root_dir: root.clone(),
+        };
+        let pid = std::process::id();
+        let task = TaskState::record(
+            pid,
+            "cargo build".into(),
+            "build".into(),
+            ".".into(),
+            "Idle".into(),
+            100,
+            100,
+            None,
+        );
+        storage.register_task(&task).expect("register task");
+        assert!(!storage.is_host_frozen());
+
+        storage
+            .set_task_memory_frozen(pid, true)
+            .expect("set memory_frozen true");
+        assert!(!storage.is_host_frozen());
+        let tasks = storage.list_active_tasks().expect("list tasks");
+        assert_eq!(tasks.len(), 1);
+        assert!(tasks[0].memory_frozen);
+
+        // Slow-path activity updates must preserve memory_frozen state.
+        storage
+            .update_task_activity(
+                pid,
+                0.0,
+                256 * 1024 * 1024,
+                0,
+                0,
+                ActivityState::Active,
+                None,
+            )
+            .expect("update activity");
+        let tasks = storage
+            .list_active_tasks()
+            .expect("list tasks after update");
+        assert!(tasks[0].memory_frozen);
+
+        storage
+            .set_task_memory_frozen(pid, false)
+            .expect("set memory_frozen false");
+        let tasks = storage.list_active_tasks().expect("list tasks after thaw");
+        assert!(!tasks[0].memory_frozen);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

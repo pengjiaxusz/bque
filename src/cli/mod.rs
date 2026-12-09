@@ -223,7 +223,7 @@ pub struct RunArgs {
     #[arg(long, value_parser = parse_byte_size)]
     pub max_memory: Option<u64>,
 
-    /// Host available RAM floor for dynamic memory-pressure guard (e.g. '1G', '2GiB', '0' disables; defaults to max(10% RAM, 1 GiB) or BQUE_MIN_FREE_MEMORY; ignored for --observer; exit 137)
+    /// Host available RAM floor for dynamic memory-pressure guard (e.g. '1G', '2GiB', '0' disables; defaults to 512 MiB plus OS pressure signals or BQUE_MIN_FREE_MEMORY; ignored for --observer; exit 137)
     #[arg(long, value_parser = parse_byte_size)]
     pub min_free_memory: Option<u64>,
 

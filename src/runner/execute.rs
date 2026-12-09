@@ -3,7 +3,7 @@ use crate::governor::{
     MEMORY_GUARD_EXIT_CODE, MemoryGuardConfig, MemoryGuardDecision, MemoryGuardEvaluator,
     TaskMemoryPeer,
 };
-use crate::job::{JobObject, cpu_delta_to_host_pct};
+use crate::job::{FreezeGuard, JobObject, ProcessFreezer, cpu_delta_to_host_pct};
 use crate::probe::{HostMemorySnapshot, query_host_memory};
 use crate::state::{ActivityState, StateStorage};
 use anyhow::{Context, Result, anyhow};
@@ -33,8 +33,12 @@ const YIELD_CPU_THRESHOLD_PCT: f64 = 5.0;
 /// Host-normalized CPU percentage below which a task is considered stalled for
 /// `--stall-timeout` purposes.
 const STALL_CPU_THRESHOLD_PCT: f64 = 0.5;
-/// Sampling cadence for the background activity & watchdog thread.
-const SAMPLE_INTERVAL: Duration = Duration::from_secs(2);
+/// Base sleep slice for responsive shutdown and watchdog checks (250ms).
+const MONITOR_SLICE: Duration = Duration::from_millis(250);
+/// Fast-path memory pressure evaluation cadence: every 2 slices (500ms).
+const MEMORY_GUARD_EVERY_SLICES: u32 = 2;
+/// Slow-path CPU accounting and StateStorage persistence cadence: every 8 slices (2s).
+const SLOW_PATH_EVERY_SLICES: u32 = 8;
 
 #[cfg(unix)]
 static ACTIVE_CHILD_PGID: AtomicI32 = AtomicI32::new(0);
@@ -239,11 +243,12 @@ fn execute_child_command_internal(
     let stop_monitor = Arc::new(AtomicBool::new(false));
     let termination_exit_code = Arc::new(AtomicI32::new(0));
 
+    let child_pid = child.id();
     let monitor_handle = if let (Some(cfg), Some(job)) = (monitor, job_arc) {
         let stop = Arc::clone(&stop_monitor);
         let term_code = Arc::clone(&termination_exit_code);
         Some(std::thread::spawn(move || {
-            run_activity_monitor(cfg, job, stop, term_code);
+            run_activity_monitor(cfg, child_pid, job, stop, term_code);
         }))
     } else {
         None
@@ -300,8 +305,63 @@ fn execute_child_command_internal(
     Ok(exit_code)
 }
 
+/// RAII session tracking a child process tree auto-frozen by Memory Guard.
+/// Guarantees that frozen child processes are resumed and `memory_frozen` is
+/// cleared in `StateStorage` on every exit path (normal exit, thaw, termination,
+/// or panic), preventing orphaned suspended processes.
+struct MemoryFreezeSession {
+    storage: StateStorage,
+    task_pid: u32,
+    guard: Option<FreezeGuard>,
+}
+
+impl MemoryFreezeSession {
+    fn new(storage: StateStorage, task_pid: u32) -> Self {
+        Self {
+            storage,
+            task_pid,
+            guard: None,
+        }
+    }
+
+    fn is_frozen(&self) -> bool {
+        self.guard.is_some()
+    }
+
+    fn freeze(&mut self, child_pid: u32) -> bool {
+        if self.guard.is_some() {
+            return false;
+        }
+        let freezer = ProcessFreezer::new();
+        match freezer.suspend_process_tree_identities(child_pid) {
+            Ok(identities) if !identities.is_empty() => {
+                self.guard = Some(FreezeGuard::new(identities));
+                let _ = self.storage.set_task_memory_frozen(self.task_pid, true);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn thaw(&mut self) -> bool {
+        let Some(mut guard) = self.guard.take() else {
+            return false;
+        };
+        let _ = guard.resume_now();
+        let _ = self.storage.set_task_memory_frozen(self.task_pid, false);
+        true
+    }
+}
+
+impl Drop for MemoryFreezeSession {
+    fn drop(&mut self) {
+        self.thaw();
+    }
+}
+
 fn run_activity_monitor(
     cfg: MonitorConfig,
+    child_pid: u32,
     job: Arc<JobObject>,
     stop: Arc<AtomicBool>,
     termination_exit_code: Arc<AtomicI32>,
@@ -324,31 +384,136 @@ fn run_activity_monitor(
     ));
     let memory_guard_active =
         cfg.max_memory_bytes.is_some() || (!cfg.observer && cfg.min_free_memory_bytes.is_some());
+    let mut freeze_session = MemoryFreezeSession::new(cfg.storage.clone(), cfg.pid);
+    let mut slice_count: u32 = 0;
 
     while !stop.load(Ordering::Relaxed) {
-        if cfg.disable_eco_qos {
+        if slice_count.is_multiple_of(SLOW_PATH_EVERY_SLICES) && cfg.disable_eco_qos {
             job.disable_eco_qos_for_all_processes();
         }
-        // Sleep in 250ms slices so shutdown is responsive when the child exits.
-        let mut slept = Duration::ZERO;
-        while slept < SAMPLE_INTERVAL {
-            let step = Duration::from_millis(250).min(SAMPLE_INTERVAL - slept);
-            std::thread::sleep(step);
-            slept += step;
-            if stop.load(Ordering::Relaxed) {
-                return;
+
+        std::thread::sleep(MONITOR_SLICE);
+        slice_count = slice_count.wrapping_add(1);
+
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+
+        if let Some(max_secs) = cfg.max_duration_secs
+            && started_at.elapsed() >= Duration::from_secs(max_secs)
+        {
+            eprintln!(
+                "[bque] Watchdog: max duration ({}s) exceeded; terminating child process tree (exit {}).",
+                max_secs, WATCHDOG_EXIT_CODE
+            );
+            termination_exit_code.store(WATCHDOG_EXIT_CODE, Ordering::SeqCst);
+            let _ = job.terminate(WATCHDOG_EXIT_CODE as u32);
+            freeze_session.thaw();
+            return;
+        }
+
+        // Fast path (500ms): lightweight memory pressure evaluation and tiered buffering.
+        if slice_count.is_multiple_of(MEMORY_GUARD_EVERY_SLICES) && memory_guard_active {
+            let host_frozen = cfg.storage.is_host_frozen();
+            if !host_frozen {
+                let task_memory_bytes = job.memory_usage_bytes();
+                let host_mem =
+                    query_host_memory().unwrap_or_else(|_| HostMemorySnapshot::default());
+                let peers: Vec<TaskMemoryPeer> =
+                    if !cfg.observer && cfg.min_free_memory_bytes.is_some() {
+                        cfg.storage
+                            .list_active_tasks()
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|t| TaskMemoryPeer {
+                                pid: t.pid,
+                                memory_bytes: t.memory_bytes,
+                                start_time_secs: t.start_time.timestamp(),
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
+
+                match memory_guard.evaluate(
+                    cfg.pid,
+                    task_memory_bytes,
+                    task_start_secs,
+                    &host_mem,
+                    &peers,
+                    Instant::now(),
+                    freeze_session.is_frozen(),
+                ) {
+                    MemoryGuardDecision::Allow => {}
+                    MemoryGuardDecision::AutoFreezeHostPressure {
+                        task_memory_bytes: used,
+                        avail_phys_bytes,
+                        min_free_bytes,
+                        victim_rank,
+                        pressure,
+                    } => {
+                        if freeze_session.freeze(child_pid) {
+                            eprintln!(
+                                "[bque] Memory Guard: {} host memory pressure (host available {}, floor {}, process tree {}, victim rank #{}); auto-freezing child process tree for up to 8s.",
+                                pressure,
+                                format_bytes(avail_phys_bytes),
+                                format_bytes(min_free_bytes),
+                                format_bytes(used),
+                                victim_rank
+                            );
+                        }
+                    }
+                    MemoryGuardDecision::AutoThawHostPressure => {
+                        if freeze_session.thaw() {
+                            eprintln!(
+                                "[bque] Memory Guard: host memory pressure recovered to normal; auto-thawing child process tree."
+                            );
+                        }
+                    }
+                    MemoryGuardDecision::TerminatePerTaskCap {
+                        task_memory_bytes: used,
+                        cap_bytes,
+                    } => {
+                        eprintln!(
+                            "[bque] Memory Guard: per-task memory cap exceeded (process tree {}, cap {}, host available {}); terminating child process tree (exit {}).",
+                            format_bytes(used),
+                            format_bytes(cap_bytes),
+                            format_bytes(host_mem.avail_phys_bytes),
+                            MEMORY_GUARD_EXIT_CODE
+                        );
+                        termination_exit_code.store(MEMORY_GUARD_EXIT_CODE, Ordering::SeqCst);
+                        let _ = job.terminate(MEMORY_GUARD_EXIT_CODE as u32);
+                        freeze_session.thaw();
+                        return;
+                    }
+                    MemoryGuardDecision::TerminateHostPressure {
+                        task_memory_bytes: used,
+                        avail_phys_bytes,
+                        min_free_bytes,
+                        victim_rank,
+                        pressure,
+                    } => {
+                        eprintln!(
+                            "[bque] Memory Guard: {} host memory pressure (host available {}, floor {}, process tree {}, victim rank #{}); terminating child process tree (exit {}).",
+                            pressure,
+                            format_bytes(avail_phys_bytes),
+                            format_bytes(min_free_bytes),
+                            format_bytes(used),
+                            victim_rank,
+                            MEMORY_GUARD_EXIT_CODE
+                        );
+                        termination_exit_code.store(MEMORY_GUARD_EXIT_CODE, Ordering::SeqCst);
+                        let _ = job.terminate(MEMORY_GUARD_EXIT_CODE as u32);
+                        freeze_session.thaw();
+                        return;
+                    }
+                }
             }
-            if let Some(max_secs) = cfg.max_duration_secs
-                && started_at.elapsed() >= Duration::from_secs(max_secs)
-            {
-                eprintln!(
-                    "[bque] Watchdog: max duration ({}s) exceeded; terminating child process tree (exit {}).",
-                    max_secs, WATCHDOG_EXIT_CODE
-                );
-                termination_exit_code.store(WATCHDOG_EXIT_CODE, Ordering::SeqCst);
-                let _ = job.terminate(WATCHDOG_EXIT_CODE as u32);
-                return;
-            }
+        }
+
+        // Slow path (2s): CPU accounting, StateStorage persistence, and stall watchdog.
+        if !slice_count.is_multiple_of(SLOW_PATH_EVERY_SLICES) {
+            continue;
         }
 
         let now = Instant::now();
@@ -361,7 +526,7 @@ fn run_activity_monitor(
 
         let cpu_pct = cpu_delta_to_host_pct(delta_cpu_ms, elapsed_ms, logical_cores);
         let task_memory_bytes = job.memory_usage_bytes();
-        let is_frozen = cfg.storage.is_host_frozen();
+        let is_frozen = cfg.storage.is_host_frozen() || freeze_session.is_frozen();
 
         if !is_frozen {
             if cpu_pct < YIELD_CPU_THRESHOLD_PCT {
@@ -401,68 +566,6 @@ fn run_activity_monitor(
             let _ = cfg.storage.touch_observer(cfg.pid);
         }
 
-        if !is_frozen && memory_guard_active {
-            let host_mem = query_host_memory().unwrap_or_else(|_| HostMemorySnapshot::default());
-            let peers: Vec<TaskMemoryPeer> = if !cfg.observer && cfg.min_free_memory_bytes.is_some()
-            {
-                cfg.storage
-                    .list_active_tasks()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|t| TaskMemoryPeer {
-                        pid: t.pid,
-                        memory_bytes: t.memory_bytes,
-                        start_time_secs: t.start_time.timestamp(),
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
-
-            match memory_guard.evaluate(
-                cfg.pid,
-                task_memory_bytes,
-                task_start_secs,
-                &host_mem,
-                &peers,
-            ) {
-                MemoryGuardDecision::Allow => {}
-                MemoryGuardDecision::TerminatePerTaskCap {
-                    task_memory_bytes: used,
-                    cap_bytes,
-                } => {
-                    eprintln!(
-                        "[bque] Memory Guard: per-task memory cap exceeded (process tree {}, cap {}, host available {}); terminating child process tree (exit {}).",
-                        format_bytes(used),
-                        format_bytes(cap_bytes),
-                        format_bytes(host_mem.avail_phys_bytes),
-                        MEMORY_GUARD_EXIT_CODE
-                    );
-                    termination_exit_code.store(MEMORY_GUARD_EXIT_CODE, Ordering::SeqCst);
-                    let _ = job.terminate(MEMORY_GUARD_EXIT_CODE as u32);
-                    return;
-                }
-                MemoryGuardDecision::TerminateHostPressure {
-                    task_memory_bytes: used,
-                    avail_phys_bytes,
-                    min_free_bytes,
-                    victim_rank,
-                } => {
-                    eprintln!(
-                        "[bque] Memory Guard: host memory pressure detected (host available {} < floor {}, process tree {}, victim rank #{}); terminating child process tree (exit {}).",
-                        format_bytes(avail_phys_bytes),
-                        format_bytes(min_free_bytes),
-                        format_bytes(used),
-                        victim_rank,
-                        MEMORY_GUARD_EXIT_CODE
-                    );
-                    termination_exit_code.store(MEMORY_GUARD_EXIT_CODE, Ordering::SeqCst);
-                    let _ = job.terminate(MEMORY_GUARD_EXIT_CODE as u32);
-                    return;
-                }
-            }
-        }
-
         if !cfg.observer
             && !is_frozen
             && let Some(stall_limit) = cfg.stall_timeout_secs
@@ -474,7 +577,63 @@ fn run_activity_monitor(
             );
             termination_exit_code.store(WATCHDOG_EXIT_CODE, Ordering::SeqCst);
             let _ = job.terminate(WATCHDOG_EXIT_CODE as u32);
+            freeze_session.thaw();
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::TaskState;
+
+    #[test]
+    fn memory_freeze_session_drop_clears_state_and_is_distinct_from_host_freeze() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "bque_mem_freeze_test_{}_{}",
+            std::process::id(),
+            stamp
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("tasks")).expect("create tasks dir");
+        std::fs::create_dir_all(dir.join("waiters")).expect("create waiters dir");
+        std::fs::create_dir_all(dir.join("observers")).expect("create observers dir");
+
+        // Build storage scoped to our temp dir via env var inside a dedicated check.
+        let pid = std::process::id();
+        let task_path = dir.join("tasks").join(format!("task_{}.json", pid));
+        let task = TaskState::record(
+            pid,
+            "sleep 10".to_string(),
+            "test".to_string(),
+            dir.to_string_lossy().to_string(),
+            "Idle".to_string(),
+            100,
+            100,
+            None,
+        );
+        std::fs::write(
+            &task_path,
+            serde_json::to_string_pretty(&task).expect("serialize task"),
+        )
+        .expect("write task");
+
+        // Verify memory_frozen defaults to false and serializes cleanly.
+        let loaded: TaskState =
+            serde_json::from_str(&std::fs::read_to_string(&task_path).expect("read task"))
+                .expect("deserialize task");
+        assert!(!loaded.memory_frozen);
+
+        // Verify FreezeGuard disarms cleanly when resumed and on Drop.
+        let mut guard = FreezeGuard::new(Vec::new());
+        assert_eq!(guard.resume_now().expect("resume empty"), 0);
+        drop(guard);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

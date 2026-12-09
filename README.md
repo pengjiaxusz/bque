@@ -40,6 +40,10 @@ Benchmarking and profiling require a **completely clean CPU environment**:
   - Elevates benchmark to `High` priority and applies CPU core affinity (`p-cores` / `e-cores`).
   - Seamlessly resumes paused builds when the benchmark concludes.
 - **Dynamic Contention Governor**: Actively samples real-time system CPU load in 5s intervals. Dynamically adjusts Job Object CPU quotas when system contention is detected to ensure foreground responsiveness.
+- **Cross-Platform Real Memory Pressure Guard & Tiered Buffering**: Evaluates real OS pressure signals every `500ms` (Linux `/proc/pressure/memory` PSI `avg10` + short-window stall deltas; Windows persistent `LowMemoryResourceNotification` with `5s` cooldown hysteresis) alongside fixed absolute physical/commit floors (`1024 / 512 / 256 MiB`) instead of static RAM percentages:
+  - **L1 Soft**: Blocks new parallel task admissions while allowing in-flight tasks to finish.
+  - **L2 Warn**: When 2+ tasks are active, auto-freezes the top memory consumer for an `8s` grace window (pausing `stall_timeout` and tracking `memory_frozen` separately from manual `bque pause`), auto-thawing when pressure returns to `Normal` or escalating to termination if pressure persists.
+  - **L3 Critical**: Terminates the top consumer with exit code `137` after `1.0s` sustained critical pressure (or immediately on single-task L2 Warn), with RAII cleanup guaranteeing no orphaned suspended processes.
 - **Full Introspection**: Inspect real-time queue states, active lock owners, waiters, and pause flags via `bque status`.
 
 ---
@@ -124,7 +128,7 @@ bque run --scope web-build -- cmake --build build
 # Yielding & watchdogs (stall watchdog defaults to 300s; 0 disables; exit 124)
 bque run --yield-after 10 --stall-timeout 300 --max-duration 1800 -- cargo nextest run
 
-# Memory Guard: optional per-task cap (--max-memory / BQUE_MAX_MEMORY) & dynamic host RAM floor (--min-free-memory / BQUE_MIN_FREE_MEMORY; defaults to max(10% RAM, 1 GiB); 0 disables; exit 137)
+# Memory Guard: optional per-task cap (--max-memory / BQUE_MAX_MEMORY) & real host pressure guard (--min-free-memory / BQUE_MIN_FREE_MEMORY; defaults to 512 MiB floor + OS pressure signals; 0 disables; exit 137)
 bque run --max-memory 4G --min-free-memory 2G -- cargo build --release
 
 # Observer mode (monitored in status without consuming queue budget)

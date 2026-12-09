@@ -2,6 +2,8 @@ use crate::ui::ColorTheme;
 use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "linux", windows, test))]
+use std::time::{Duration, Instant};
 
 #[cfg(any(windows, test))]
 const BYTES_PER_MB: u64 = 1024 * 1024;
@@ -53,6 +55,8 @@ pub struct HostMemorySnapshot {
     pub low_memory_notification: bool,
     pub psi_some_avg10: Option<f64>,
     pub psi_full_avg10: Option<f64>,
+    pub psi_some_delta_pct: Option<f64>,
+    pub psi_full_delta_pct: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,9 +149,12 @@ pub fn query_host_memory() -> Result<HostMemorySnapshot> {
             std::fs::read_to_string("/proc/meminfo").context("Failed to read /proc/meminfo")?;
         let mut snap = parse_proc_meminfo_host(&content)?;
         if let Ok(psi_content) = std::fs::read_to_string("/proc/pressure/memory") {
-            let (some_avg10, full_avg10) = parse_linux_memory_psi(&psi_content);
-            snap.psi_some_avg10 = some_avg10;
-            snap.psi_full_avg10 = full_avg10;
+            let parsed = parse_linux_memory_psi(&psi_content);
+            snap.psi_some_avg10 = parsed.some_avg10;
+            snap.psi_full_avg10 = parsed.full_avg10;
+            let (some_delta, full_delta) = sample_linux_psi_delta(parsed);
+            snap.psi_some_delta_pct = some_delta;
+            snap.psi_full_delta_pct = full_delta;
         }
         Ok(snap)
     }
@@ -168,7 +175,7 @@ pub fn query_host_memory() -> Result<HostMemorySnapshot> {
             ));
         }
 
-        let low_memory_notification = query_windows_low_memory_notification();
+        let low_memory_notification = query_windows_low_memory_notification(status.ullAvailPhys);
         Ok(host_memory_from_windows_status(
             status.ullTotalPhys,
             status.ullAvailPhys,
@@ -327,32 +334,112 @@ fn parse_proc_meminfo_host(content: &str) -> Result<HostMemorySnapshot> {
         low_memory_notification: false,
         psi_some_avg10: None,
         psi_full_avg10: None,
+        psi_some_delta_pct: None,
+        psi_full_delta_pct: None,
     })
 }
 
 #[cfg(any(target_os = "linux", test))]
-fn parse_linux_memory_psi(content: &str) -> (Option<f64>, Option<f64>) {
-    let mut some_avg10 = None;
-    let mut full_avg10 = None;
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct ParsedLinuxPsi {
+    some_avg10: Option<f64>,
+    full_avg10: Option<f64>,
+    some_total_us: Option<u64>,
+    full_total_us: Option<u64>,
+}
+
+#[cfg(any(target_os = "linux", test))]
+#[derive(Clone, Copy, Debug)]
+struct PsiSampleState {
+    sampled_at: Instant,
+    some_total_us: Option<u64>,
+    full_total_us: Option<u64>,
+}
+
+#[cfg(target_os = "linux")]
+fn sample_linux_psi_delta(parsed: ParsedLinuxPsi) -> (Option<f64>, Option<f64>) {
+    use std::sync::Mutex;
+
+    static PSI_SAMPLE_STATE: Mutex<Option<PsiSampleState>> = Mutex::new(None);
+    let now = Instant::now();
+    match PSI_SAMPLE_STATE.lock() {
+        Ok(mut guard) => update_psi_delta(&mut guard, parsed, now),
+        Err(poisoned) => update_psi_delta(&mut poisoned.into_inner(), parsed, now),
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn compute_psi_delta_pct(
+    prev_total_us: Option<u64>,
+    curr_total_us: Option<u64>,
+    elapsed: Duration,
+) -> Option<f64> {
+    let elapsed_us = elapsed.as_micros();
+    if elapsed_us == 0 {
+        return None;
+    }
+    let prev = prev_total_us?;
+    let curr = curr_total_us?;
+    let delta_us = curr.saturating_sub(prev);
+    let pct = (delta_us as f64 / elapsed_us as f64) * 100.0;
+    Some(pct.clamp(0.0, 100.0))
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn update_psi_delta(
+    state: &mut Option<PsiSampleState>,
+    parsed: ParsedLinuxPsi,
+    now: Instant,
+) -> (Option<f64>, Option<f64>) {
+    let deltas = if let Some(prev) = *state {
+        let elapsed = now.saturating_duration_since(prev.sampled_at);
+        (
+            compute_psi_delta_pct(prev.some_total_us, parsed.some_total_us, elapsed),
+            compute_psi_delta_pct(prev.full_total_us, parsed.full_total_us, elapsed),
+        )
+    } else {
+        (None, None)
+    };
+    *state = Some(PsiSampleState {
+        sampled_at: now,
+        some_total_us: parsed.some_total_us,
+        full_total_us: parsed.full_total_us,
+    });
+    deltas
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_linux_memory_psi(content: &str) -> ParsedLinuxPsi {
+    let mut parsed = ParsedLinuxPsi::default();
 
     for line in content.lines() {
         let mut parts = line.split_whitespace();
         let Some(kind) = parts.next() else {
             continue;
         };
-        let avg10 = parts.find_map(|token| {
-            token
-                .strip_prefix("avg10=")
-                .and_then(|val| val.parse::<f64>().ok())
-        });
+        let mut avg10 = None;
+        let mut total_us = None;
+        for token in parts {
+            if let Some(val) = token.strip_prefix("avg10=") {
+                avg10 = val.parse::<f64>().ok();
+            } else if let Some(val) = token.strip_prefix("total=") {
+                total_us = val.parse::<u64>().ok();
+            }
+        }
         match kind {
-            "some" => some_avg10 = avg10,
-            "full" => full_avg10 = avg10,
+            "some" => {
+                parsed.some_avg10 = avg10;
+                parsed.some_total_us = total_us;
+            }
+            "full" => {
+                parsed.full_avg10 = avg10;
+                parsed.full_total_us = total_us;
+            }
             _ => {}
         }
     }
 
-    (some_avg10, full_avg10)
+    parsed
 }
 
 #[cfg(any(windows, test))]
@@ -377,6 +464,52 @@ fn memory_snapshot_from_windows_status(
 }
 
 #[cfg(any(windows, test))]
+const WINDOWS_LOW_MEM_COOLDOWN: Duration = Duration::from_secs(5);
+#[cfg(any(windows, test))]
+const WINDOWS_LOW_MEM_RELEASE_AVAIL_PHYS_BYTES: u64 = 512 * BYTES_PER_MB;
+
+/// Rising-edge latch with a 5s hysteresis cooldown for Windows
+/// `LowMemoryResourceNotification`. Releases only when the kernel signal
+/// clears, the cooldown has elapsed, and physical RAM exceeds 512 MiB.
+#[cfg(any(windows, test))]
+#[derive(Clone, Copy, Debug, Default)]
+struct WindowsLowMemLatch {
+    latched: bool,
+    last_signaled_at: Option<Instant>,
+}
+
+#[cfg(any(windows, test))]
+impl WindowsLowMemLatch {
+    const fn new() -> Self {
+        Self {
+            latched: false,
+            last_signaled_at: None,
+        }
+    }
+
+    fn update(&mut self, kernel_low_mem: bool, avail_phys_bytes: u64, now: Instant) -> bool {
+        if kernel_low_mem {
+            self.latched = true;
+            self.last_signaled_at = Some(now);
+            return true;
+        }
+        if !self.latched {
+            return false;
+        }
+        let cooldown_elapsed = self
+            .last_signaled_at
+            .is_some_and(|at| now.saturating_duration_since(at) >= WINDOWS_LOW_MEM_COOLDOWN);
+        if cooldown_elapsed && avail_phys_bytes > WINDOWS_LOW_MEM_RELEASE_AVAIL_PHYS_BYTES {
+            self.latched = false;
+            self.last_signaled_at = None;
+            false
+        } else {
+            true
+        }
+    }
+}
+
+#[cfg(any(windows, test))]
 fn host_memory_from_windows_status(
     total_phys: u64,
     avail_phys: u64,
@@ -392,26 +525,76 @@ fn host_memory_from_windows_status(
         low_memory_notification,
         psi_some_avg10: None,
         psi_full_avg10: None,
+        psi_some_delta_pct: None,
+        psi_full_delta_pct: None,
     }
 }
 
 #[cfg(windows)]
-fn query_windows_low_memory_notification() -> bool {
-    use windows_sys::Win32::Foundation::{BOOL, CloseHandle};
-    use windows_sys::Win32::System::Memory::{
-        CreateMemoryResourceNotification, LowMemoryResourceNotification,
-        QueryMemoryResourceNotification,
-    };
+struct LowMemoryNotificationHandle {
+    handle: windows_sys::Win32::Foundation::HANDLE,
+}
 
-    unsafe {
-        let handle = CreateMemoryResourceNotification(LowMemoryResourceNotification);
+// SAFETY: Win32 memory resource notification handles are kernel objects safe to
+// query concurrently via `QueryMemoryResourceNotification`.
+#[cfg(windows)]
+unsafe impl Send for LowMemoryNotificationHandle {}
+#[cfg(windows)]
+unsafe impl Sync for LowMemoryNotificationHandle {}
+
+#[cfg(windows)]
+impl LowMemoryNotificationHandle {
+    fn create() -> Option<Self> {
+        use windows_sys::Win32::System::Memory::{
+            CreateMemoryResourceNotification, LowMemoryResourceNotification,
+        };
+        let handle = unsafe { CreateMemoryResourceNotification(LowMemoryResourceNotification) };
         if handle.is_null() {
-            return false;
+            None
+        } else {
+            Some(Self { handle })
         }
+    }
+
+    fn is_low_memory(&self) -> bool {
+        use windows_sys::Win32::Foundation::BOOL;
+        use windows_sys::Win32::System::Memory::QueryMemoryResourceNotification;
         let mut low_memory: BOOL = 0;
-        let ok = QueryMemoryResourceNotification(handle, &mut low_memory);
-        CloseHandle(handle);
+        let ok = unsafe { QueryMemoryResourceNotification(self.handle, &mut low_memory) };
         ok != 0 && low_memory != 0
+    }
+}
+
+#[cfg(windows)]
+impl Drop for LowMemoryNotificationHandle {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        if !self.handle.is_null() {
+            unsafe {
+                CloseHandle(self.handle);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn query_windows_low_memory_notification(avail_phys_bytes: u64) -> bool {
+    use std::sync::{Mutex, OnceLock};
+
+    static HANDLE: OnceLock<Option<LowMemoryNotificationHandle>> = OnceLock::new();
+    static LATCH: Mutex<WindowsLowMemLatch> = Mutex::new(WindowsLowMemLatch::new());
+
+    let kernel_low_mem = HANDLE
+        .get_or_init(LowMemoryNotificationHandle::create)
+        .as_ref()
+        .is_some_and(LowMemoryNotificationHandle::is_low_memory);
+
+    let now = Instant::now();
+    match LATCH.lock() {
+        Ok(mut latch) => latch.update(kernel_low_mem, avail_phys_bytes, now),
+        Err(poisoned) => poisoned
+            .into_inner()
+            .update(kernel_low_mem, avail_phys_bytes, now),
     }
 }
 
@@ -651,10 +834,70 @@ SwapFree:              0 kB
 some avg10=12.50 avg60=4.20 avg300=1.00 total=123456
 full avg10=3.75 avg60=1.10 avg300=0.00 total=45678
 ";
-        let (some, full) = parse_linux_memory_psi(sample);
-        assert_eq!(some, Some(12.50));
-        assert_eq!(full, Some(3.75));
-        assert_eq!(parse_linux_memory_psi(""), (None, None));
+        let parsed = parse_linux_memory_psi(sample);
+        assert_eq!(parsed.some_avg10, Some(12.50));
+        assert_eq!(parsed.full_avg10, Some(3.75));
+        assert_eq!(parsed.some_total_us, Some(123_456));
+        assert_eq!(parsed.full_total_us, Some(45_678));
+        assert_eq!(parse_linux_memory_psi(""), ParsedLinuxPsi::default());
+    }
+
+    #[test]
+    fn test_linux_psi_delta_computation() {
+        let mut state: Option<PsiSampleState> = None;
+        let t0 = Instant::now();
+        let s0 = ParsedLinuxPsi {
+            some_avg10: Some(0.0),
+            full_avg10: Some(0.0),
+            some_total_us: Some(1_000_000),
+            full_total_us: Some(200_000),
+        };
+        // First sample has no previous state -> None deltas.
+        assert_eq!(update_psi_delta(&mut state, s0, t0), (None, None));
+
+        // 500ms later: +150ms some stall (30%), +80ms full stall (16%).
+        let t1 = t0 + Duration::from_millis(500);
+        let s1 = ParsedLinuxPsi {
+            some_avg10: Some(1.0),
+            full_avg10: Some(0.5),
+            some_total_us: Some(1_150_000),
+            full_total_us: Some(280_000),
+        };
+        let (some_d, full_d) = update_psi_delta(&mut state, s1, t1);
+        assert!((some_d.expect("some delta") - 30.0).abs() < 1e-6);
+        assert!((full_d.expect("full delta") - 16.0).abs() < 1e-6);
+
+        // Same timestamp (zero elapsed) degrades safely to None.
+        assert_eq!(update_psi_delta(&mut state, s1, t1), (None, None));
+    }
+
+    #[test]
+    fn test_windows_low_memory_latch_hysteresis() {
+        let mut latch = WindowsLowMemLatch::new();
+        let t0 = Instant::now();
+        let high_avail = 2048 * BYTES_PER_MB;
+        let low_avail = 400 * BYTES_PER_MB;
+
+        // Initially unlatched.
+        assert!(!latch.update(false, high_avail, t0));
+
+        // Rising edge immediately latches.
+        assert!(latch.update(true, low_avail, t0));
+
+        // Kernel signal clears at +2s, but cooldown (5s) has not elapsed -> stays latched.
+        assert!(latch.update(false, high_avail, t0 + Duration::from_secs(2)));
+
+        // At +5s, cooldown elapsed, but avail_phys <= 512 MiB -> stays latched.
+        assert!(latch.update(false, 512 * BYTES_PER_MB, t0 + Duration::from_secs(5)));
+
+        // At +5s with avail_phys > 512 MiB -> releases latch.
+        assert!(!latch.update(false, 513 * BYTES_PER_MB, t0 + Duration::from_secs(5)));
+
+        // Re-triggering latches again and resets cooldown timer.
+        let t1 = t0 + Duration::from_secs(6);
+        assert!(latch.update(true, high_avail, t1));
+        assert!(latch.update(false, high_avail, t1 + Duration::from_secs(4)));
+        assert!(!latch.update(false, high_avail, t1 + Duration::from_secs(5)));
     }
 
     #[test]
