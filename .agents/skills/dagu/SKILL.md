@@ -8,7 +8,6 @@ description: >-
 ---
 
 <!-- PENGJ_TEMPLATE_START -->
-
 # Dagu — High-Performance Remote PC Runner Protocol
 
 Use this skill whenever a high-performance PC Dagu node (e.g., PC1 over Tailscale Funnel) is configured in the session or environment (`~/.config/dagu_url` + `~/.config/dagu_token`). Dagu directly replaces slow cloud CI for both development verification and final acceptance across **Windows + same-machine WSL2 Linux**.
@@ -57,6 +56,13 @@ steps:
       $OutputEncoding = [System.Text.Encoding]::UTF8
       $ErrorActionPreference = "Stop"
       $env:GIT_TERMINAL_PROMPT = "0"
+      # Compact build/test output: suppress download/compile/PASS spam while preserving all errors & warnings
+      $env:CARGO_TERM_QUIET = "true"
+      $env:CARGO_TERM_PROGRESS_WHEN = "never"
+      $env:NEXTEST_STATUS_LEVEL = "slow"
+      $env:NEXTEST_FINAL_STATUS_LEVEL = "flaky"
+      $env:NEXTEST_SHOW_PROGRESS = "none"
+      $env:NEXTEST_NO_INPUT_HANDLER = "1"
 
       $baseRepo = "D:\pengj\<repo>"
       $wtPath   = "D:\pengj\.dagu-verify\worktrees\<repo>-pr-<num>"
@@ -70,24 +76,34 @@ steps:
       $env:CARGO_TARGET_DIR = $sharedTarget
       if (Get-Command sccache -ErrorAction SilentlyContinue) { $env:RUSTC_WRAPPER = "sccache" }
 
+      # Fast-fail to cloud CI if host physical available RAM < 3 GiB
+      $availKb = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
+      if ($availKb -lt 3145728) { Write-Error "Host available RAM < 3 GiB; aborting Dagu run and falling back to cloud CI."; exit 2 }
+
       # Reuse worktree in place (keep on failure; clean only after final pass)
       if (-not (Test-Path (Join-Path $wtPath ".git"))) {
-          git -C $baseRepo fetch origin <branch>
+          git -C $baseRepo fetch --quiet origin <branch>
           git -C $baseRepo worktree prune
-          git -C $baseRepo worktree add --detach $wtPath FETCH_HEAD
+          git -C $baseRepo worktree add --quiet --detach $wtPath FETCH_HEAD
       } else {
-          git -C $wtPath fetch origin <branch>
-          git -C $wtPath reset --hard FETCH_HEAD
-          git -C $wtPath clean -fd -e target
+          git -C $wtPath fetch --quiet origin <branch>
+          git -C $wtPath reset --hard --quiet FETCH_HEAD
+          git -C $wtPath clean -fdq -e target
       }
 
       Set-Location $wtPath
+      # Clean modified workspace crates before building with shared CARGO_TARGET_DIR to prevent cross-branch .rmeta pollution
+      # cargo clean -p <changed_crate_1> -p <changed_crate_2>
       if (Get-Command bque -ErrorAction SilentlyContinue) {
           bque run -- cargo nextest run --workspace
       } else {
           cargo nextest run --workspace
       }
-      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      $exitCode = $LASTEXITCODE
+      if (Get-Command pengj-templates-cli -ErrorAction SilentlyContinue) {
+          & pengj-templates-cli target prune --auto --target-dir $sharedTarget
+      }
+      if ($exitCode -ne 0) { exit $exitCode }
 
       Write-Output "DAGU_STEP_DONE_OK:verify-win"
 ```
@@ -95,14 +111,17 @@ steps:
 ## 4. Shared Cache, Worktree Reuse & Fixed DAG Lifecycle
 
 - **Shared `CARGO_TARGET_DIR` + `sccache` + `bque run --`**:
-  - Prefer `pengj-templates-cli worktree target-dir --dir $baseRepo` to reuse the main worktree's warm `target/` cache (fallback: `<ROOT>\.dagu-verify\target\<repo>`). Never create disposable per-PR target directories and never delete the shared target directory.
+  - Prefer `pengj-templates-cli worktree target-dir --dir $baseRepo` to reuse the main worktree's warm `target/` cache (only fall back to `<ROOT>\.dagu-verify\target\<repo>` when the CLI is absent; never hardcode `.dagu-verify\target\<repo>` when `worktree target-dir` resolves a symlinked repo onto another drive). Never create disposable per-PR target directories and never delete the shared target directory.
+  - **Self-Pruning & Host OS Schedule**: Always run `pengj-templates-cli target prune --auto --target-dir <sharedTarget>` at the end of both Windows and WSL2 verification steps (even on test failure, while respecting `.cargo-lock` and the 24h hot-protect window so retries stay incremental). Install the OS-level periodic sweep on the workstation (`pengj-templates-cli target schedule install --root <ROOT>`) so dormant repos and `.dagu-verify/target/*` never silently fill the disk.
   - Enable `$env:RUSTC_WRAPPER = "sccache"` when installed, and serialize heavy Rust builds through `bque run --` to prevent starving the host workstation.
   - **Full-Throttle Concurrency (No Defensive Throttling)**: **Strictly FORBID** hardcoding `CARGO_BUILD_JOBS=1/2/4`, `--build-jobs 1/2`, `-j 4/6`, or `--test-threads=2/4` in Dagu scripts. Leave concurrency unset so Cargo and `cargo-nextest` saturate all host threads; isolate GPU/wall-clock-sensitive tests strictly via `.config/nextest.toml` `test-groups` (`max-threads = 1`), never by throttling the entire build.
-  - **Protect Shared `target/` Fingerprints**: Never override `CARGO_PROFILE_DEV_DEBUG`, `CARGO_PROFILE_TEST_DEBUG`, or force `$env:RUSTC_WRAPPER = ""` when sharing `CARGO_TARGET_DIR`; inconsistent profile/wrapper overrides invalidate cached fingerprints for every other task sharing that `target/`.
+  - **Protect Shared `target/` Fingerprints & Prevent `.rmeta` Pollution**: Before running builds/tests against a shared `CARGO_TARGET_DIR`, run `cargo clean -p <changed_workspace_crates>` for the crates modified on the branch to avoid stale cross-branch `.rmeta` mismatches. Never override `CARGO_PROFILE_DEV_DEBUG`, `CARGO_PROFILE_TEST_DEBUG`, or force `$env:RUSTC_WRAPPER = ""`.
+  - **Host Low-Memory Fast-Fail**: Before compiling, check host available physical RAM; if `< 3 GiB`, fail fast and route verification to cloud CI instead of thrashing the workstation.
   - **Consolidate `bque run` & Handle `exit 137` Properly**: Group sequential `clippy` + `nextest` commands within one `bque run` invocation instead of fragmenting into 3-4 separate queue waits. If `bque` Memory Guard terminates a run with `exit 137`, **never** slash `--build-jobs 1`—check for concurrent DAGs or WSL2 memory pressure and retry with `--weight heavy` (exclusive slot).
+  - **Compact Signal-Only Output (Zero Download/Compile/PASS Noise)**: Always export `CARGO_TERM_QUIET=true`, `CARGO_TERM_PROGRESS_WHEN=never`, `NEXTEST_STATUS_LEVEL=slow`, `NEXTEST_FINAL_STATUS_LEVEL=flaky`, `NEXTEST_SHOW_PROGRESS=none`, `NEXTEST_NO_INPUT_HANDLER=1` (in both Windows `pwsh` and WSL2 `bash`) and pass `--quiet` to `git fetch`/`reset`/`clean`. This suppresses crate download, compile progress, and per-test `PASS` floods while preserving 100% of compiler/clippy/test errors, warnings, slow-test alerts, and the final summary (override ad-hoc with `-v`/`-vv` or `CARGO_TERM_QUIET=false` when debugging).
   - **No Plaintext Secrets in DAG YAML**: Never embed plaintext `GH_TOKEN` or API keys in DAG scripts; reuse the host's authenticated `gh` session or protected local credential files.
 - **In-place Worktree Reuse (Keep on Failure, Clean on Pass)**:
-  - Pin one worktree path per PR/Issue (`<ROOT>\.dagu-verify\worktrees\<repo>-pr-<num>`).
+  - Pin one worktree path per PR/Issue (`<ROOT>\.dagu-verify\worktrees\<repo>-pr-<num>`). For repositories with **submodules under Windows drive junctions**, replace `git worktree add` with `git clone --shared --no-checkout` + `--reference` (plus submodule init) to avoid worktree/junction path errors.
   - On failure, keep the worktree intact so retries run incremental rebuilds in seconds.
   - Only after all checks pass and the change is delivered, remove the worktree (`git worktree remove --force` + `git worktree prune`).
 - **Fixed DAG Name Reuse & Cleanup**:
@@ -120,5 +139,4 @@ Run both Windows native and Linux (WSL2 on the same PC1 host) verification insid
 
 - **Remote `rustfmt` loop for `rustfmt`-less sandboxes**: When `cargo fmt --all -- --check` fails and the cloud sandbox lacks `rustfmt`, run `cargo fmt --all` directly on PC1 Dagu and emit a unified patch (`git diff`)—or push/sync the branch—then apply it cleanly. **Never** hand-edit formatting line by line from a check diff.
 - **Headless / non-interactive Windows service session GPU tests**: Dagu runs inside a non-interactive Windows service session without an interactive desktop. When running GPU or headless L3 tests, explicitly set `$env:UNBOUND_TEST_GPU = "cpu"` (`UNBOUND_TEST_GPU=cpu`) to prevent Vulkan initialization from silently aborting with exit code `0xffffffff`.
-
 <!-- PENGJ_TEMPLATE_END -->
