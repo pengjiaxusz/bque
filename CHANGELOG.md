@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/pengjiaxusz/bque/compare/v0.4.0...v0.5.0) (2026-12-10)
+
+
+### Features
+
+* **governor:** cross-platform real memory pressure guard and tiered buffering ([#63](https://github.com/pengjiaxusz/bque/issues/63)) ([a9b1256](https://github.com/pengjiaxusz/bque/commit/a9b1256aa1d3a9dd2174bf5ca513c1e0130e7823))
+
+
+### Performance Improvements
+
+* **ci:** compact CI and Dagu build/test output while preserving errors and warnings ([#57](https://github.com/pengjiaxusz/bque/issues/57)) ([52c78cb](https://github.com/pengjiaxusz/bque/commit/52c78cb08d87ee5cdf6fa82051df3d97eb744b5f))
+
 ## [0.4.0](https://github.com/pengjiaxusz/bque/compare/bque-v0.3.2...bque-v0.4.0) (2026-12-07)
 
 
