@@ -44,7 +44,7 @@ Always push immediately after committing to prevent work loss.
 ### 1.2 Pre-Commit Completeness Check — Project-Defined
 This step belongs to the **PROJECT**, not the template: follow whatever the project-specific area below the managed block defines (which commands to run, what to verify). If undefined, use the generic fallback (scan diff: verify build / update docs / run format as appropriate).
 If this change touches module boundaries, public APIs, data flow, lifecycle, or adds a module/subsystem, update the matching architecture/design docs before committing.
-- **Rust static check**: run `just check` (or `cargo clippy --all-targets --all-features -- -D warnings`, adding `--workspace` for workspaces) and keep warnings at zero before committing. In a No-Build Environment (total RAM `<= 4 GiB` or avail `< 3 GiB`), skip local `cargo check`/`clippy`/`test` and verify via remote CI (`verify-routing` skill) after pushing.
+- **Rust static check**: run `just check` (or `cargo clippy --all-targets --all-features -- -D warnings`, adding `--workspace` for workspaces) and keep warnings at zero before committing. In a Cloud Sandbox / No-Build Environment (`PENGJ_CLOUD_SANDBOX=1`, `<= 2` CPU cores, total RAM `<= 4 GiB`, or avail `< 3 GiB`), skip ALL local builds, tests, and checks (including `fmt`/`gate-check`) and verify remotely via Warm DevBox Pool (`devbox sync-exec`, see `verify-routing` skill).
 
 ### 1.3 Commit Format & Immediate Push
 `git commit -m "<type>(<scope>): <subject>"` followed immediately by `git push`.
