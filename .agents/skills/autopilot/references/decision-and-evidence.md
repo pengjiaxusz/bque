@@ -7,15 +7,19 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
 - **External facts**: Consult primary documentation, specs, or upstream source code via a fresh **Researcher subagent** (following `research` conventions).
 - **Comparative tradeoffs**: Whenever ≥2 viable designs compete on performance, memory footprint, compile time, API ergonomics, or edge-case behavior, **do not pick by gut feel**—run an executable prototype or benchmark first.
 
-## 2. Adversarial Dual-Agent Grill & Single-Pipeline Issue Discipline
+## 2. Adversarial Dual-Agent Grill, Single-Pipeline Issue Discipline & Script Gates
 
 1. **Adversarial Dual-Agent Grill (`Griller Subagent ↔ Commander`)**:
-   - In Tier B / C / Q—and whenever a design or QA fix plan has unresolved tradeoffs—spawn a fresh-context **Griller subagent** (`grilling` / `grill-with-docs`) rather than self-approving in one context.
+   - In Tier B / C / Q—and whenever a design or QA fix plan has unresolved tradeoffs—spawn a fresh-context **Griller subagent** (passing `grilling/SKILL.md` or `grill-with-docs/SKILL.md` path + pointers) rather than self-approving in one context.
    - Griller acts as a skeptical Staff Engineer and sends **3–5 sharpest unresolved decisions per round** (with code evidence + recommended option); Commander answers decisively from global context, Research/Prototype evidence, and ADR/GLOSSARY constraints via `send_message` to the same Griller.
-   - Converge within **2–3 rounds** to `GRILL_CONVERGED` and emit a structured **Grill Decision Record** that feeds directly into `to-spec`.
-2. **Single-Pipeline Issue Creation Iron Rule**:
-   - Outside trivial one-line typos, **all** requirements and QA defects MUST pass through `to-spec` → `to-tickets` → `implement-spec`—never scatter bare `bug` / `feat` issues per QA batch.
-   - During sharded QA sweeps, create exactly **1** `Backlog` draft `spec` Issue on the first defect, append all subsequent batch findings in place, finalize via Adversarial Grill, and only then run `to-tickets`.
+   - Converge within **2–3 rounds** to `GRILL_CONVERGED` and emit a structured **Grill Decision Record**, then pass it by pointer to a **fresh-context `Planner` subagent** (never reuse `Griller`'s slot).
+2. **Single-Pipeline Issue Creation Iron Rule & Hard Script Gates**:
+   - Outside trivial one-line typos, **all** requirements and QA defects MUST pass through `to-spec` → `to-tickets` → `implement-spec`, authored by a fresh-context **`Planner` subagent** after a single-batch **Reverse Check-in** to Commander—never author Specs/Tickets in main context and never scatter bare `bug` / `feat` issues per QA batch.
+   - During sharded QA sweeps, create exactly **1** `Backlog` draft `spec` Issue on the first defect using `gh-issue-ops.mjs create-issue --draft`, append all subsequent batch findings in place (checking with `verify-issue --draft`), finalize via Adversarial Grill + `Planner`, and pass `verify-spec` without `--draft`.
+   - **Local Preflight & Body Structure Gates (`gh-issue-ops.mjs`)**:
+     - `create-issue` runs zero-network local fail-fast preflight validation before calling GitHub APIs (`--draft` exempts unfinalized QA draft specs from the 7-section check; `--sub-ticket` enforces `[i/N]` + `## Parent`; omitting `--status` skips status/assignee checks).
+     - `verify-issue` and `verify-spec` hard-enforce the 7-section Spec body + ≥1 numbered user story (unless `--draft`), Ticket body sections (`## What to build`, `## Acceptance criteria`, ≥1 `- [ ]` or `- [x]` item), and narrow-regex hard rejection of concrete source file paths (excluding URLs, `gh-issue-ops.mjs` invocations, fenced code blocks, and `## Further Notes` / `## Original Idea`).
+     - `verify-spec` additionally enforces `subs.length > 0` whenever parent Spec status is not `Backlog`, plus `[i/N]` index, `## Parent`, and denominator `N == subs.length` across every sub-ticket.
 
 ## 3. Autonomous Prototype & Benchmark Rules
 
@@ -38,8 +42,8 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
   - **Hard Mandate**: Any pre-existing defect, baseline test failure, toolchain/IPC blocker, or upstream/subrepo issue uncovered during investigation, testing, review, or inspection **must be root-caused, fixed, verified green, and merged into its default branch**.
   - **Zero Excuses for Skipping**: It is strictly forbidden to report a discovered problem without fixing it under excuses such as *"pre-existing on `main`"*, *"unrelated to this change"*, or *"deferred to a follow-up ticket"*.
   1. **Simple / Local Issues**: Fix them directly in-flight (in the current branch or a clean companion commit) and verify green rather than deferring to backlog.
-  2. **Complex, Multi-Slice, or Upstream/Subrepo Issues**: Fold into the active Spec (or open a compliant upstream Spec + Ticket via `to-spec` → `to-tickets`, verified via `gh-issue-ops.mjs verify-issue` / `verify-spec`) and dispatch a fresh bounded subagent to root-cause, fix, verify green, merge into the default branch, and close as `Done`. When the root cause lives in an upstream/subrepo, follow strict one-way isolation (fix and merge the upstream repo without leaking downstream context, then sync the parent repo pointer).
-  3. **Only Allowed Pause & Non-Defect Vision Proposals**: Pause and escalate **only** if fixing the issue triggers a hard circuit breaker. Only non-defect long-term architectural vision improvements may be recorded as proposal issues (`spec(<scope>): <concise title>`, label `spec`, status `Backlog`, verified via `gh-issue-ops.mjs verify-issue`) and surfaced in Phase 4.
+  2. **Complex, Multi-Slice, or Upstream/Subrepo Issues**: Fold into the active Spec (or dispatch `Planner` to open a compliant upstream Spec + Ticket via `to-spec` → `to-tickets`, verified via `gh-issue-ops.mjs verify-issue` / `verify-spec`) and dispatch a fresh bounded subagent to root-cause, fix, verify green, merge into the default branch, and close as `Done`. When the root cause lives in an upstream/subrepo, follow strict one-way isolation (fix and merge the upstream repo without leaking downstream context, then sync the parent repo pointer).
+  3. **Only Allowed Pause & Non-Defect Vision Proposals**: Pause and escalate **only** if fixing the issue triggers a hard circuit breaker. Only non-defect long-term architectural vision improvements may be recorded as proposal issues (`spec(<scope>): <concise title>`, label `spec`, status `Backlog`, created via `gh-issue-ops.mjs create-issue` and verified via `verify-issue`, using `--draft` only if still an unfinalized idea draft) and surfaced in Phase 4.
 
 ## 5. Hard Circuit-Breaker Boundaries (Only Allowed Pauses)
 
