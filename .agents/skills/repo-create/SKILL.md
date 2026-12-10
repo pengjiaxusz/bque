@@ -26,7 +26,7 @@ Before creating the repository, confirm any unspecified items (skip items the us
 | **Rust Toolchain & Tests** | `nightly` + `edition = "2024"` + `cargo-nextest` (mandatory) | `stable` or pinned version if explicitly required |
 | **Language Conventions** | English code + Chinese comments + Chinese commits (`--skill-lang zh --commit-zh`) | Chinese programming (`--chinese`); Full English (`--skill-lang en --no-commit-zh`) |
 | **GitHub Repo Settings** | `has_issues = true`, `delete_branch_on_merge = true` | Customize per team policy |
-| **Matt Pocock Setup** | Enabled by default: GitHub Issues tracker + 5 triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) + `GLOSSARY.md` + `docs/adr/` + `## Agent skills` in `AGENTS.md` | Local Markdown tracker or skip |
+| **Matt Pocock Setup** | Enabled by default: GitHub Issues tracker + managed issue/triage labels (`spec`, `ticket:*`, `wayfinder:*`, `bug`, `needs-triage`, `needs-info`, `ready-for-human`) + `GLOSSARY.md` + `docs/adr/` + `## Agent skills` in `AGENTS.md` | Local Markdown tracker or skip |
 | **Initial Code State** | Clean blank state printing `hello pengj-templates` with 1 passing unit test | Custom starter template |
 
 ## 2. One-Command Bootstrap Script
