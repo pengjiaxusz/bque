@@ -1,22 +1,13 @@
 name: Release
 
-# Manual-only release pipeline: push triggers removed; delegates build, SHA256SUMS.txt, installers and Cargo.lock sync upstream.
+# Manual-only tag release pipeline: creates/reuses Git tag and GitHub Release directly without release-please PRs.
 on:
   workflow_dispatch:
     inputs:
-      mode:
-        description: "Release mode: release-please or tag (build and publish an existing tag)"
-        required: false
-        type: choice
-        default: release-please
-        options:
-          - release-please
-          - tag
       tag_name:
-        description: "Target version tag when mode=tag (for example v0.4.0)"
-        required: false
+        description: "Target release version tag (for example v0.5.1; leading v is added automatically if omitted)"
+        required: true
         type: string
-        default: ""
       prerelease:
         description: "Force-mark the GitHub Release as a prerelease (tags containing '-' are auto-marked)"
         required: false
@@ -25,7 +16,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -35,7 +25,6 @@ jobs:
   release:
     uses: pengjiaxusz/pengj-templates/.github/workflows/release-manual-reusable.yml@main
     with:
-      mode: ${{ inputs.mode }}
       tag_name: ${{ inputs.tag_name }}
       prerelease: ${{ inputs.prerelease }}
       package_name: bque
@@ -44,6 +33,3 @@ jobs:
       stage_dir_name: bque
       submodules: false
       upload_installers: true
-      sync_lockfile: true
-    secrets:
-      RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
