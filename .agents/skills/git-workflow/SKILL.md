@@ -55,7 +55,7 @@ Re-check `git status` right before pushing: if it still lists changes outside yo
 - Applies to EVERY commit entry point, including host-provided `/commit` commands and hand-written `git commit`: rewrite any auto-generated Chinese subject before committing.
 
 
-- Allowed commit `<scope>` whitelist lives in `.pengj-templates/gate.toml` (`[commit].scopes`).
+- Commit `<scope>` defaults to concise lower-case module names (`commit.scopes = ["*"]` in `.pengj-templates/gate.toml`); follow the whitelist only if the project explicitly pins one.
 
 Detailed commit guidelines and semantic splitting: [references/commit.md](references/commit.md).
 
