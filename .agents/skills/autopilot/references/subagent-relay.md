@@ -17,6 +17,7 @@ Always start each subagent in a **fresh context window** with **pointer-only pro
 | :--- | :--- | :--- |
 | **Scout / Researcher** | Read repo rules, code paths, or primary external docs; output concise cited Markdown note | Read-only / temp note |
 | **Griller** | Self-read `grilling` / `grill-with-docs` as a strict Staff Engineer; batch 3–5 sharpest unresolved decision questions per round (never one-by-one) to Commander via `send_message` (max 2–3 rounds to `GRILL_CONVERGED`) and emit the Grill Decision Record | Read-only fresh context (never shared with `Planner`) |
+| **Evaluator** | Autonomously evaluate discovered follow-up suggestions and whether conflicting ADRs should be superseded/amended; classify each item as Adopt-Now, Reject, or Truly-Massive-Human-Facing (core-positioning-changing only) | Read-only fresh context |
 | **QA Shard Inspector** | Self-read `qa-accept` and execute 1 serial QA batch (out of 3–5 total) in an isolated worktree / verification environment; report structured defect evidence back to Commander for single `--draft` `spec` accumulation | Isolated QA worktree / DAG |
 | **Prototyper / Benchmarker** | Build throwaway spike or benchmark to settle multi-option tradeoffs; report quantitative data | Temp dir or `prototype/<slug>` branch |
 | **Planner** | Self-read `wayfinder` / `to-spec` / `to-tickets`; send **one single-batch Reverse Check-in** to Commander (seams + 7-section Spec skeleton + ticket table); upon approval publish via one aggregate script (`gh-issue-ops.mjs create-issue` preflight, native links, `verify-spec`) and update `GLOSSARY.md` / ADRs | Fresh context strictly isolated from `Griller` + GitHub Issue ops |
@@ -28,7 +29,7 @@ Always start each subagent in a **fresh context window** with **pointer-only pro
 
 ## 3. Step-Budget Compression, Worker Pool, Slot Isolation & Forced Handoff Triggers
 
-Never let a single subagent drag on until its context bloats, never exhaust subagent session quotas prematurely, never contaminate cross-skill reasoning by reusing slots across roles, and never burn Commander turn steps on serial housekeeping. Enforce **4 step-budget compression rules**, **cross-skill slot isolation**, **tri-state checkpointing**, and **mid-flight forced handoff**:
+Never let a single subagent drag on until its context bloats, never exhaust subagent session quotas prematurely, never contaminate cross-skill reasoning by reusing slots across roles, and never burn Commander turn steps on serial housekeeping. Enforce **4 step-budget compression rules**, **cross-skill slot isolation**, **bi-state checkpointing**, and **mid-flight forced handoff**:
 
 - **Batching-First (Aggregate Scripts & Same-Turn Concurrency)**:
   - `Planner`'s approved Spec + N ticket creation/linking/status/`verify-spec` pass and Commander's wave-level PR merge + `MERGED` verification + issue closure MUST be executed via **one single aggregate script** (with `set -e`), never serial per-item `gh` calls.
@@ -46,7 +47,7 @@ Never let a single subagent drag on until its context bloats, never exhaust suba
   2. **Scope Expansion**: Mid-task discovery reveals an extra prefactor or larger refactor than originally budgeted.
   3. **Phase Shift / Log Saturation**: A subagent has accumulated heavy source/log inspection and is about to pivot into a different phase (e.g., deep diagnosis → large code rewrite).
 
-## 4. Wave-Boundary External Checkpoint & Tri-State Watchdog Resume
+## 4. Wave-Boundary External Checkpoint & Bi-State Watchdog Resume
 
 When approaching soft step-budget limits (every 1–2 major stages or ~15–20 steps remaining):
 1. **Stop launching new waves** and wait for all active subagents in the current wave to finish (`0` active background subagents required).
@@ -55,7 +56,7 @@ When approaching soft step-budget limits (every 1–2 major stages or ~15–20 s
    - Remaining pending tickets for the next wave (with blocking edges)
    - Reusable Worker Pool slot IDs/roles (`Worker-1..N`; never list `Griller` as reusable for `Planner`)
    - Exact first action to take upon resume
-3. **Emit the bare sentinel** on the very last line of the turn (`AUTOPILOT_CONTINUE:<step_fingerprint>`, `AUTOPILOT_BLOCKED_HUMAN:<reason>`, or `AUTOPILOT_DONE`) with no surrounding punctuation or code fences. External watchdogs should enforce `MAX_AUTO_CONTINUES` and trip a circuit breaker if two consecutive `<step_fingerprint>` values are identical.
+3. **Emit the bare bi-state sentinel** on the very last line of the turn (`AUTOPILOT_CONTINUE:<step_fingerprint>` when any PR/defect/wave remains, or `AUTOPILOT_DONE` only when 100% merged and verified) with no surrounding punctuation, bolding, or code fences. **Never** emit `AUTOPILOT_BLOCKED_HUMAN`, **never** omit the sentinel, and **never** end with human handoff prompts like *"If you'd like me to proceed..."*. External watchdogs automatically continue after a cooldown on `AUTOPILOT_CONTINUE` and automatically stop refresh + continuation upon `AUTOPILOT_DONE`.
 
 ## 5. Standardized Handoff Artifact (Zero Repo Pollution)
 
