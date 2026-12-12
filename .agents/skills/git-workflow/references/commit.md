@@ -75,7 +75,7 @@ Format: `type(scope): subject`
   - ✅ Correct: `feat(cli): add new flags`
 - **Type/Scope in English**:
   - Types: `feat` `fix` `docs` `style` `refactor` `perf` `test` `build` `ci` `chore` `revert`
-  - Scope: from the project's `.pengj-templates/gate.toml` `commit.scopes` whitelist when it is not empty.
+  - Scope: concise lower-case module name (`commit.scopes = ["*"]` by default; follow the whitelist only when `.pengj-templates/gate.toml` explicitly pins one; omit if none fits).
 - **Entry points**: host-provided `/commit` commands and hand-written `git commit` must obey the same rule; rewrite auto-generated Chinese subjects before committing.
 
 

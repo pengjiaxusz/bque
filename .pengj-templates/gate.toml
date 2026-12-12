@@ -22,8 +22,9 @@
 #   commit.max_header       maximum characters in the header line.
 #   commit.types            allowed conventional-commit types.
 #   commit.scopes           three-state scope policy. Drop the key or set [] to reject
-#                           every scope; ["*"] accepts any scope; a list pins a
-#                           whitelist (a segmented scope like `a/b` must match each part).
+#                           every scope; ["*"] (recommended default) accepts any
+#                           well-formed lower-case scope; a list pins a strict whitelist
+#                           (a segmented scope like `a/b` must match each part).
 #   prepush.commands        optional extra commands the pre-push hook runs, in order,
 #                           after its built-in second-level checks (`cargo fmt --check`
 #                           and language guard). Defaults to [] so every push stays
@@ -46,8 +47,8 @@
 #
 # Editing this block is pointless — the next `update` overwrites it. Edit the values.
 # Only keys below the block: prose sitting outside it would be frozen forever, which is
-# exactly the rot this block exists to avoid. `commit.scopes = ["*"]` ships permissive;
-# tighten it to a crate-name list once the project settles.
+# exactly the rot this block exists to avoid. `commit.scopes = ["*"]` is the recommended
+# default (format-checked only); pin a whitelist only if automation depends on fixed scopes.
 # PENGJ_TEMPLATE_END
 
 mode = "english"
@@ -57,4 +58,4 @@ commit.subject_lang = "en"
 commit.subject_min_han = 2
 commit.max_header = 100
 commit.types = ["feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert"]
-commit.scopes = ["agent", "cli", "lock", "job", "bench", "governor", "state", "runner", "test", "deps", "ci", "docs", "main"]
+commit.scopes = ["*"]
