@@ -38,6 +38,7 @@ path = "submodules/example-subrepo"
 mode = "submodule"        # submodule | fetch | local
 upstream = "origin/main"
 has_workspace = false
+expose_skills = ["example-skill"]   # optional: bridged to root .agents/skills/ by `doctor --fix`
 ```
 
 Two rules follow from it:
@@ -110,8 +111,9 @@ disappear. Before investigating, confirm the test executables were built *after*
 
 ### Step 5: Verification Gates & Conventional Commit
 1. Run host compilation, static checks, and unit tests.
-2. Run project hygiene and UI verification gates.
-3. Commit host changes using Conventional Commits: `chore(deps): update <subrepo> to <short-hash> and adapt <changes>`.
+2. If the entry declares `expose_skills`, run `just doctor --fix` to refresh or self-heal projected links under `.agents/skills/`.
+3. Run project hygiene and UI verification gates.
+4. Commit host changes using Conventional Commits: `chore(deps): update <subrepo> to <short-hash> and adapt <changes>`.
 
 ## Progressive Disclosure & Reference
 

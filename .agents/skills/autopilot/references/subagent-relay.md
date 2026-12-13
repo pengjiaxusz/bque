@@ -5,12 +5,22 @@
 Long contexts degrade model focus. The **main orchestrator agent (Commander)** must stay razor-thin across the entire run:
 - **Allowed in main context**: Compact state board (current tier/phase, ticket DAG status, fixed Worker Pool slot registry, pointer paths/URLs to specs, checkpoints, handoff notes, and PRs), pointer-only subagent dispatch (passing **only target `SKILL.md` path(s) and context pointers**), wave-level aggregate merge/verify scripts, concurrent dispatch/collection of waves, answering Griller rounds, and approving Planner Reverse Check-ins.
 - **Forbidden in main context**: Reading large source files (including to answer Griller), running verbose build/test logs, authoring production code, drafting `wayfinder:map`/Specs/Tickets directly in main context, paraphrasing or reciting skill instructions in dispatch prompts, calling `gh` serially per ticket/PR, debugging multi-step failures, or manually resolving PR merge conflicts directly. Delegate all heavy and planning work to fresh-context subagents.
+- **Subagent -> Commander Concise Receipt Mandate & 5-State Protocol (Bidirectional Thinness)**:
+  - **Hard <= 15-Line Ceiling**: Except for the **only two structured dialogue exemptions**—(1) `Planner`'s single-batch Reverse Check-in (testing seams + 7-section Spec skeleton + proposed ticket table) and (2) `Griller`'s adversarial grill rounds (3–5 sharp questions + code evidence + recommended options)—every subagent's final message returned to Commander MUST be **strictly <= 15 lines** (compact bullets or table).
+  - **Externalize Detailed Artifacts**: Full troubleshooting logs, evaluation reports, review checklists, and diff analyses from `Scout`/`Researcher`, `Evaluator`, `QA Shard Inspector`, `Prototyper`, `Reviewer`, `Implementer`, `Merger`, `Fixer`, and `Downstream Propagator` MUST be written to `$TMPDIR` (`%TEMP%` on Windows) or posted as PR/Issue comments; the final message to Commander keeps only the structured receipt and path/URL pointers.
+  - **Fixed 5-State Receipt Enum**:
+    - `OK`: Task completed and verification passed.
+    - `NEED_DECISION`: Unresolved boundary or ambiguity encountered mid-flight; Reverse Check-in raised.
+    - `HANDOFF`: Mid-flight handoff threshold reached; handoff artifact persisted to temp dir for fresh successor.
+    - `SPEC_INVALIDATED`: Primary code evidence refutes core Spec premises or breaks parallel contracts; plan-level hard rollback required.
+    - `BLOCKED`: External hard blocker or safety redline hit.
+  - **Fixed Receipt Fields**: Status code (`OK | NEED_DECISION | HANDOFF | SPEC_INVALIDATED | BLOCKED`), Commit/PR/Issue pointers, one-line verification summary, blocker or decision point (omit if none), and detailed artifact/handoff path or comment URL.
 
 ## 2. Subagent Role Matrix & Reverse Check-in Protocol
 
-Always start each subagent in a **fresh context window** with **pointer-only prompts** (target `SKILL.md` path(s) + file/Issue/PR/SHA pointers—never paste whole files, long logs, or paraphrased skill instructions). Every subagent MUST read its target `SKILL.md` in full on step 1:
+Every subagent **slot at initial spawn and upon replacement** must start in a **fresh context window** with **pointer-only prompts** (target `SKILL.md` path(s) + file/Issue/PR/SHA pointers—never paste whole files, long logs, or paraphrased skill instructions; same-role cross-wave reuse is strictly bounded by Section 3's aging ceilings, no-reuse role list, and forced handoff triggers). Every subagent MUST read its target `SKILL.md` in full on step 1:
 
-- **Planning / Decision Skills (`wayfinder:map`, `to-spec`, `to-tickets`)**: Redirect human confirmation gates into a **Reverse Check-in** to Commander. When `Planner` combines `to-spec` + `to-tickets`, it sends **one single-batch Reverse Check-in** (testing seams + 7-section Spec skeleton + proposed ticket breakdown with titles, labels, blocking edges, and same-boundary bundling) and publishes only after Commander approves.
+- **Planning / Decision Skills (`wayfinder:map`, `to-spec`, `to-tickets`)**: Redirect human confirmation gates into a **Reverse Check-in** to Commander. When `Planner` combines `to-spec` + `to-tickets`, it sends **one single-batch Reverse Check-in** (testing seams + 7-section Spec skeleton including `### Hard Constraints & Invariants` and `### Rejected Alternatives` under `## Implementation Decisions` whenever Grill or Prototype produced them + proposed ticket breakdown with titles, labels, blocking edges, and same-boundary bundling) and publishes only after Commander approves.
 - **Execution Skills (`implement-spec`, `tdd`, `code-review`, `qa-accept`, etc.)**: Read the target `SKILL.md` in full on step 1 and run autonomously; send a Reverse Check-in to Commander **only** when hitting an unresolved boundary or ambiguity.
 
 | Role | Scope & Responsibility | Isolation |
@@ -20,12 +30,12 @@ Always start each subagent in a **fresh context window** with **pointer-only pro
 | **Evaluator** | Autonomously evaluate discovered follow-up suggestions and whether conflicting ADRs should be superseded/amended; classify each item as Adopt-Now, Reject, or Truly-Massive-Human-Facing (core-positioning-changing only) | Read-only fresh context |
 | **QA Shard Inspector** | Self-read `qa-accept` and execute 1 serial QA batch (out of 3–5 total) in an isolated worktree / verification environment; report structured defect evidence back to Commander for single `--draft` `spec` accumulation | Isolated QA worktree / DAG |
 | **Prototyper / Benchmarker** | Build throwaway spike or benchmark to settle multi-option tradeoffs; report quantitative data | Temp dir or `prototype/<slug>` branch |
-| **Planner** | Self-read `wayfinder` / `to-spec` / `to-tickets`; send **one single-batch Reverse Check-in** to Commander (seams + 7-section Spec skeleton + ticket table); upon approval publish via one aggregate script (`gh-issue-ops.mjs create-issue` preflight, native links, `verify-spec`) and update `GLOSSARY.md` / ADRs | Fresh context strictly isolated from `Griller` + GitHub Issue ops |
-| **Implementer** | Self-read target skills (`implement-spec`, `tdd`, `git-workflow`, `pr`) and execute **1 vertical ticket** (or 1 same-boundary bundled ticket / Tier-A change) with strict file boundaries; MUST `git fetch && git rebase` onto latest target tip before `git push` | Dedicated git worktree + branch |
-| **Merger** | Merge completed ticket branch into integration branch, coordinate merge order, update Draft PR | Integration branch worktree |
-| **Reviewer** | Self-read `code-review`; run independent review + Architecture Health Gate on full integration diff | Read-only on integration branch |
-| **Fixer** | Address all Reviewer findings cleanly in one focused pass; MUST `git fetch && git rebase` before pushing | Integration branch worktree |
-| **Downstream Propagator** | Sync/adapt/verify/merge **1 downstream repository** | Isolated repo clone/worktree |
+| **Planner** | Self-read `wayfinder` / `to-spec` / `to-tickets`; send **one single-batch Reverse Check-in** to Commander (seams + 7-section Spec skeleton with negative decision subsections when produced by Grill/Prototype + ticket table); upon approval publish via one aggregate script (`gh-issue-ops.mjs create-issue` preflight, native links, `verify-spec`) and update `GLOSSARY.md` / ADRs | Fresh context strictly isolated from `Griller` + GitHub Issue ops |
+| **Implementer** | Self-read target skills (`implement-spec`, `tdd`, `git-workflow`, `pr`) and execute **1 vertical ticket** (or 1 same-boundary bundled ticket / Tier-A change) with strict file boundaries; MUST `git fetch && git rebase` onto latest target tip before `git push`. CI failure log retrieval and root-cause diagnosis are handled directly by the active subagent, returning only a concise root-cause summary to Commander; for tricky or non-deterministic failures self-read `diagnosing-bugs/SKILL.md` by pointer, and if log inspection saturates context, persist a `handoff` under trigger 3 and swap to a fresh successor before rewriting | Dedicated git worktree + branch |
+| **Merger** | Merge completed ticket branch into integration branch, coordinate merge order, update Draft PR (retires after single wave merge) | Integration branch worktree |
+| **Reviewer** | Self-read `code-review`; run independent review + Architecture Health Gate on full integration diff; externalize full review to `$TMPDIR`/comment and return <= 15-line receipt | Read-only fresh context on integration branch |
+| **Fixer** | Address all Reviewer findings cleanly in one focused pass; MUST `git fetch && git rebase` before pushing. CI failure log retrieval and root-cause diagnosis are handled directly by the active subagent, returning only a concise root-cause summary to Commander; for tricky or non-deterministic failures self-read `diagnosing-bugs/SKILL.md` by pointer, and if log inspection saturates context, persist a `handoff` under trigger 3 and swap to a fresh successor before rewriting | Integration branch worktree |
+| **Downstream Propagator** | Sync/adapt/verify/merge **1 downstream repository** | Strictly 1 repo = 1 fresh context (never reused across repos) |
 
 ## 3. Step-Budget Compression, Worker Pool, Slot Isolation & Forced Handoff Triggers
 
@@ -36,7 +46,12 @@ Never let a single subagent drag on until its context bloats, never exhaust suba
   - Dispatching a wave of subagents and calling `conversations:read` to collect a finished wave's outputs MUST happen concurrently in the same turn.
 - **Fixed 4–5 Slot Worker Pool & Cross-Skill Slot Isolation**:
   - **Cross-Skill Slot Isolation (Hard Rule)**: Cross-skill roles—especially **`Griller` and `Planner`**—MUST **NEVER** share or reuse the same context slot. Always spawn `Planner` in a fresh context so adversarial debate history cannot bias spec/ticket structure.
-  - **Same-Role Wave Reuse**: Maintain a fixed pool of **4–5 reusable execution slots** (e.g., `Worker-1..4`). When a wave completes, reuse finished **same-role** slots via `send_message` to take the next wave's tickets, post-merge final verification, cleanup, CI monitoring, or Fixer passes—avoiding session-cap exhaustion and staggered polling waste (only spawn a fresh successor when a forced handoff trigger fires).
+  - **Same-Role Wave Reuse, Zero-Error Aging Ceilings & No-Reuse Role Matrix**: Maintain a fixed pool of **4–5 reusable execution slots** (e.g., `Worker-1..4`). Only the following execution-pool roles may be reused across waves via `send_message`, strictly subject to **zero-error aging ceilings** (retire and spawn a fresh slot upon hitting the cap even with zero errors):
+    - `Implementer`: **<= 2 regular slice tickets** OR **1 heavy ticket** (lightweight `rebase`/re-test on its *own current PR* does not consume a new ticket quota).
+    - `QA Shard Inspector`: **<= 2 QA shard batches**.
+    - `Fixer`: **<= 2 focused fix passes** (lightweight `rebase`/re-test on its *own current PR* does not consume a new quota).
+    - **Objective "Heavy Ticket" Criteria (hitting any 1 counts as full quota `1/1` -> retire)**: (1) triggered deep troubleshooting or heavy CI log retrieval (including invoking `diagnosing-bugs`); (2) spanned multiple modules/crates with substantial diff scale (e.g., `>= 10` files or `>= 500` net changed lines); (3) executed an expand-contract major refactoring slice.
+    - **Strictly Non-Reusable Roles (Always Fresh Context)**: `Scout`/`Researcher`, `Griller`, `Evaluator`, `Prototyper`, `Planner`, `Reviewer`, `Merger` (retires after its single wave merge), and **`Downstream Propagator` (strictly 1 repo = 1 fresh context to eliminate public/private cross-repo context bleed and privacy leaks)**.
   - Keep QA sharding within **3–5 serial batches** and bundle same-crate / same-`giant_file_locks` / same-config-family micro-fixes into 1 ticket per `to-tickets`.
 - **Mandatory Pre-Push Rebase & Main-Drift Conflict Relay**:
   - Every Implementer/Fixer subagent MUST run `git fetch && git rebase` onto the target branch's latest tip before `git push` / opening a PR, minimizing merge-drift conflicts up front.
@@ -46,6 +61,12 @@ Never let a single subagent drag on until its context bloats, never exhaust suba
   1. **Retry Cap**: Fixing the same test/CI/build failure reaches **3 consecutive attempts** without converging.
   2. **Scope Expansion**: Mid-task discovery reveals an extra prefactor or larger refactor than originally budgeted.
   3. **Phase Shift / Log Saturation**: A subagent has accumulated heavy source/log inspection and is about to pivot into a different phase (e.g., deep diagnosis → large code rewrite).
+- **Plan-Level Hard Rollback (`SPEC_INVALIDATED`) & Wave Suspension**:
+  1. When primary code evidence falsifies core Spec premises, external APIs/type invariants, or parallel ticket file/interface boundaries (see `references/decision-and-evidence.md` Section 4), `Implementer` MUST stop immediately (never hack around or silently bypass the Spec), persist primary evidence and falsified premises to `$TMPDIR`, and return a `<= 15`-line `SPEC_INVALIDATED` receipt.
+  2. Commander verifies the evidence and **suspends new wave dispatches**: independent in-flight slots unaffected by the broken contract may finish cleanly, while in-flight slots contaminated by the invalidated contract stop merging immediately.
+  3. Commander rolls back to Phase 1: depending on severity, dispatch a fresh `Griller` (to re-arbitrate direction) + a fresh `Planner` to revise the Spec **in place** (updating `## Implementation Decisions` and `### Rejected Alternatives`) and affected tickets.
+  4. **Ticket & `verify-spec` Consistency Discipline (Zero Script Changes)**: Prefer revising affected incomplete sub-tickets **in place** (title/body/blocking edges) to keep denominator `N` unchanged; if adding new sub-tickets is unavoidable, `Planner` batch-renumbers `[i/N]` across all linked sub-tickets in one aggregate script (satisfying `N == subIssues.length`), marks obsolete sub-tickets `Done` noting "superseded by revision" while keeping `--assignee @me`, and re-runs `gh-issue-ops.mjs verify-spec` to green.
+  5. **Integration Branch Cleanup**: Before resuming Phase 2, explicitly `revert` commits on the integration branch contaminated by the invalidated premise (or rebuild a clean integration branch), and rebuild or rebase affected worktrees onto the revised contract.
 
 ## 4. Wave-Boundary External Checkpoint & Bi-State Watchdog Resume
 
@@ -54,7 +75,8 @@ When approaching soft step-budget limits (every 1–2 major stages or ~15–20 s
 2. **Externalize the checkpoint** by posting a structured checkpoint comment on the primary Spec Issue (or agreed state file) containing:
    - Primary Spec `#N`, merged PRs, and closed tickets so far
    - Remaining pending tickets for the next wave (with blocking edges)
-   - Reusable Worker Pool slot IDs/roles (`Worker-1..N`; never list `Griller` as reusable for `Planner`)
+   - `spec_invalidated_count: <0|1|2>` (persisted across `AUTOPILOT_CONTINUE` turns to enforce the 2-rollback anti-thrashing guardrail)
+   - Reusable Worker Pool slot IDs, roles, and consumed aging quotas (e.g., `Worker-1 (Implementer, 1/2)`; never list non-reusable roles such as `Griller`, `Planner`, `Reviewer`, `Merger`, or `Downstream Propagator`)
    - Exact first action to take upon resume
 3. **Emit the bare bi-state sentinel** on the very last line of the turn (`AUTOPILOT_CONTINUE:<step_fingerprint>` when any PR/defect/wave remains, or `AUTOPILOT_DONE` only when 100% merged and verified) with no surrounding punctuation, bolding, or code fences. **Never** emit `AUTOPILOT_BLOCKED_HUMAN`, **never** omit the sentinel, and **never** end with human handoff prompts like *"If you'd like me to proceed..."*. External watchdogs automatically continue after a cooldown on `AUTOPILOT_CONTINUE` and automatically stop refresh + continuation upon `AUTOPILOT_DONE`.
 
