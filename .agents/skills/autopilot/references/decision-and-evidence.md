@@ -48,6 +48,15 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
      - **Reject Cleanly**: Low-ROI or unnecessary suggestions—drop them without creating backlog noise.
      - **Truly Massive / Identity-Changing Only (Human-Facing)**: Reserve human-facing follow-up suggestions strictly for massive-scale initiatives that fundamentally alter the project's core positioning or foundational ADR boundaries (e.g., adding PBR or a full 3D engine into a UI framework whose ADR explicitly mandates staying lightweight without a 3D engine). Record only these as `spec` (`Backlog`) proposals via `gh-issue-ops.mjs create-issue` and surface them in Phase 4.
      - **Mandatory Phase 4 Audit Transparency**: Whenever Commander evaluates follow-up suggestions or ADRs, Phase 4 MUST concisely report: **(a) what was evaluated**, **(b) the verdict**, and **(c) what was actually changed (including any amended/superseded ADR)**.
+- **Strict Dichotomy: Direct Fixing of Pre-Existing Issues (Stay in Phase 2) vs. Plan-Level Hard Rollback (`SPEC_INVALIDATED`, Return to Phase 1)**:
+  - **Direct Fixing (Stays in Phase 2)**: Pre-existing `main` bugs, baseline red tests, toolchain/IPC blockers, or local refactors discovered along the way that do **not** overturn the active Spec's core design contract or parallel ticket boundaries -> fix simple ones directly in-flight, or fold complex ones into the active Spec/sub-tickets and continue Phase 2.
+  - **Plan-Level Hard Rollback (`SPEC_INVALIDATED`, Returns to Phase 1)**: Triggered **only** when primary code evidence proves at least one of:
+    1. Core Spec premises, external APIs, or type invariants are falsified by the actual codebase;
+    2. Interface contracts or non-overlapping file boundaries across already-split tickets suffer structural breakage so parallel waves cannot merge under the original plan;
+    3. Only changing architectural direction (or overturning a settled decision/ADR) avoids introducing duct-tape glue.
+  - **Anti-Thrashing Guardrail (Persisted via `spec_invalidated_count` in External Checkpoint)**:
+    - Reaching **2** cumulative `SPEC_INVALIDATED` rollbacks on a single Spec mandates dispatching a fresh `Prototyper` for a throwaway spike verification (or escalating to Tier C `wayfinder` to clear fog)—never thrash endlessly between Phase 1 and Phase 2.
+    - If a **3rd** invalidation still occurs after empirical spike verification, isolate that single invalidated sub-item under Section 5's single-point hard blocker rule, continue merging all remaining safe changes, and record exact blocking evidence in the checkpoint—strictly upholding the bi-state sentinel rule (never emit a `HUMAN` stop sentinel).
 
 ## 5. Safety Guardrails & Anti-Early-Stop Discipline (Zero `HUMAN` Sentinel)
 
