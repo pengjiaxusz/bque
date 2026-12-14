@@ -5,9 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Target release version tag (for example v0.5.1; leading v is added automatically if omitted)"
-        required: true
+        description: "Target release version tag (default 'auto' computes next patch vX.Y.(Z+1); or pass e.g. v0.5.1)"
+        required: false
         type: string
+        default: "auto"
       prerelease:
         description: "Force-mark the GitHub Release as a prerelease (tags containing '-' are auto-marked)"
         required: false
