@@ -57,6 +57,22 @@ fmt:
 fmt-check:
     cargo fmt --check
 
+# Format only Rust files changed since origin/main (uses rustfmt.toml when present)
+[windows]
+fmt-diff:
+    @$files = @(git diff --name-only --diff-filter=ACMR origin/main..HEAD -- '*.rs' | Where-Object { $_ -and (Test-Path $_) }); if ($files.Count -eq 0) { exit 0 }; if (Test-Path rustfmt.toml) { rustfmt --config-path rustfmt.toml @files } else { rustfmt @files }
+[unix]
+fmt-diff:
+    @files=$(git diff --name-only --diff-filter=ACMR origin/main..HEAD -- '*.rs'); if [ -z "$files" ]; then exit 0; fi; if [ -f rustfmt.toml ]; then printf '%s\n' "$files" | xargs rustfmt --config-path rustfmt.toml; else printf '%s\n' "$files" | xargs rustfmt; fi
+
+# Check formatting of Rust files changed since origin/main (uses rustfmt.toml when present)
+[windows]
+fmt-diff-check:
+    @$files = @(git diff --name-only --diff-filter=ACMR origin/main..HEAD -- '*.rs' | Where-Object { $_ -and (Test-Path $_) }); if ($files.Count -eq 0) { exit 0 }; if (Test-Path rustfmt.toml) { rustfmt --check --config-path rustfmt.toml @files } else { rustfmt --check @files }
+[unix]
+fmt-diff-check:
+    @files=$(git diff --name-only --diff-filter=ACMR origin/main..HEAD -- '*.rs'); if [ -z "$files" ]; then exit 0; fi; if [ -f rustfmt.toml ]; then printf '%s\n' "$files" | xargs rustfmt --check --config-path rustfmt.toml; else printf '%s\n' "$files" | xargs rustfmt --check; fi
+
 # Prune stale target/ artifacts (keeps recent compiled deps; supports --dry-run / --keep-days / --max-size)
 clean-stale *ARGS:
     pengj-templates-cli target prune --dir . {{ARGS}}
