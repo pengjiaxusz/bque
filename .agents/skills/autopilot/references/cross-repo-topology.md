@@ -20,6 +20,7 @@ Whenever an upstream change lands on its default branch (template updates, share
 ## 2. Cascading Update & Breaking Adaptation Rules
 
 - **Upstream First, Zero Downstream Compat Debt**: Land and verify the upstream repository on its default branch first. Never add temporary compatibility shims in upstream just to delay downstream updates.
+- **Interface-Ready Pipeline Pre-warm**: Once upstream core public interfaces/schemas stabilize on the integration branch (e.g. only independent UI tail tickets or final remote checks remain), Commander may pre-warm downstream isolated branches and read-only adaptation prep; as soon as upstream advances its default branch, bump submodule/dependencies immediately to eliminate pure cross-repo serial wait.
 - **One Bounded Subagent Per Downstream Repo**:
   - For repositories at the same topological level, dispatch independent **Downstream Propagator subagents** in parallel (respecting single-runner limits when Dagu is used).
   - **Template Cascade (`pengj-templates` changed)**: Run `pengj-templates-cli update --sync-skills` (or equivalent sync), automatically resolve `needs_review` / `conflicted` items and breaking template changes, stage precisely (never `git add .`), and commit in the target repo's configured `commit_zh` language.
