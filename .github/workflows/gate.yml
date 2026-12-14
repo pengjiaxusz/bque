@@ -176,7 +176,7 @@ jobs:
           GITHUB_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           SUMMARY_TITLE: "Visual delivery gate failed"
-          SUMMARY_HINT: "Attach PNG comparisons/diagnostic overlays or an H.264 MP4 (<= 20s, <= 10 MiB) via `gh >= v2.107.0 --attach`, or declare `[skip-visual: <reason>]` for pure non-visual refactors."
+          SUMMARY_HINT: "Attach data-saving WebP screenshots (target `< 300 KB`, `<= 1 MiB`; PNG only when lossless pixel comparison is explicitly required) or a high-compression H.264 MP4 (`<= 20s, <= 4 MiB`) via `gh >= v2.107.0 --attach`, or declare `[skip-visual: <reason>]` for pure non-visual refactors."
         run: |
           python3 - << 'PY'
           import json, os, re, subprocess, sys, tomllib, urllib.request
