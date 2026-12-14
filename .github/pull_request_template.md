@@ -4,7 +4,7 @@
 
 ## Evidence
 
-<!-- When changes match `.github/visual-manifest.toml` `ui_paths`, attach 1-3 curated visuals (PNG comparison/diagnostic overlay or <=20s, <=10 MiB H.264 MP4) via `gh >= v2.107.0 --attach` (or state `[skip-visual: <reason>]` for pure non-visual refactors). -->
+<!-- When changes match `.github/visual-manifest.toml` `ui_paths`, attach 1-3 curated data-saving visuals (WebP screenshot, target < 300 KB, <= 1 MiB, PNG only when lossless pixel comparison is explicitly required; or high-compression H.264 MP4, <= 20s, <= 4 MiB) via `gh >= v2.107.0 --attach` (or state `[skip-visual: <reason>]` for pure non-visual refactors). -->
 
 ## Checklist
 
