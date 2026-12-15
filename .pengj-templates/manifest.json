@@ -32,6 +32,7 @@
       "mcp-bootstrap",
       "patch-handoff",
       "repo-create",
+      "repo-hygiene",
       "six-thinking-hats",
       "subrepo-sync",
       "template-sync",
