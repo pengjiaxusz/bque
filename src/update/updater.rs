@@ -3,7 +3,7 @@ use super::checker::clean_old_binaries;
 use crate::cli::UpdateArgs;
 use crate::ui::ColorTheme;
 use anyhow::{Result, anyhow};
-use pengj_updater::{
+use unbound_updater_core::{
     ArchiveExtractor, GitHubReleaseSource, InstallLayout, PlatformTarget, ReleaseSource, SemVer,
     SystemArchiveExtractor, UpdateConfig, UpdateError, UpdateReport, UpdateResult, UpdaterEngine,
     VersionPolicy,
@@ -206,7 +206,7 @@ pub fn handle_update(args: UpdateArgs) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pengj_updater::{
+    use unbound_updater_core::{
         CHECKSUM_MANIFEST_NAME, ChecksumVerifier, MemoryArchiveExtractor, MemoryReleaseSource,
         ReleaseMetadata,
     };

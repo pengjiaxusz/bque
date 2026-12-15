@@ -1,7 +1,7 @@
 use super::REPO_SLUG;
 use crate::ui::ColorTheme;
 use chrono::{DateTime, Utc};
-use pengj_updater::{
+use unbound_updater_core::{
     ArchiveExtractor, GitHubReleaseSource, ReleaseSource, SemVer, SystemArchiveExtractor,
     UpdaterEngine, VersionPolicy, cleanup_old_backups,
 };
@@ -191,7 +191,7 @@ pub fn clean_old_binaries() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pengj_updater::{MemoryArchiveExtractor, MemoryReleaseSource, ReleaseMetadata};
+    use unbound_updater_core::{MemoryArchiveExtractor, MemoryReleaseSource, ReleaseMetadata};
 
     #[test]
     fn test_is_newer_version() {
