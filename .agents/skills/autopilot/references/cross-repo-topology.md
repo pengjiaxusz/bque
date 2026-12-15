@@ -24,6 +24,7 @@ Whenever an upstream change lands on its default branch (template updates, share
 - **One Bounded Subagent Per Downstream Repo**:
   - For repositories at the same topological level, dispatch independent **Downstream Propagator subagents** in parallel (respecting single-runner limits when Dagu is used).
   - **Template Cascade (`pengj-templates` changed)**: Run `pengj-templates-cli update --sync-skills` (or equivalent sync), automatically resolve `needs_review` / `conflicted` items and breaking template changes, stage precisely (never `git add .`), and commit in the target repo's configured `commit_zh` language.
+  - **Auto-Sync Downstream Forks on Upstream `pengjiaxusz/ci-worker` Merge**: Whenever new commits land on `pengjiaxusz/ci-worker` `main`, without waiting for user prompting, the Agent MUST immediately enumerate all downstream forks via `gh api repos/pengjiaxusz/ci-worker/forks --jq '.[].full_name'` and fast-forward sync every fork to upstream `main` via `gh api -X POST repos/<fork>/merge-upstream -f branch=main`.
   - **Library / Subrepo Cascade**: Bump the submodule pointer / git rev / version pin (following `subrepo-sync` conventions), refactor all broken call sites to the new upstream API cleanly (no compat wrappers), and remove obsolete local workarounds.
 
 ## 3. Verification Gates & Mandatory Default-Branch Merge
