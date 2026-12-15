@@ -13,6 +13,8 @@ description: >-
 
 Workflow for auditing downstream project alignment, updating downstream projects from upstream `pengj-templates`, or adopting templates into existing repositories.
 
+> **Proactive Cascade Trigger Rule**: Whenever new commits land under `templates/` in `pengjiaxusz/pengj-templates`, **without waiting for user prompting**, the Agent MUST proactively trigger `template-sync` (discovering affected downstream repositories via `pengj-templates-cli fleet`), sync all impacted repositories, and merge them into their default branches once CI is green.
+
 ## Quick Start
 
 ### Fast-Track Pipeline (Recommended)
