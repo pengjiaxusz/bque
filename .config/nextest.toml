@@ -6,11 +6,14 @@
 #
 # Profiles:
 #   default — local development: fail-fast enabled, 30s slow-test warning (terminated after 4 periods).
-#   ci      — CI runs (`--profile ci`): run all tests without fail-fast, 60s slow-test period,
-#             compact output hiding routine PASS lines while keeping failures, slow warnings, and flaky summary.
+#   fast    — inner-loop rapid iteration: fail-fast enabled, 15s slow-test warning, quiet PASS output.
+#   pr      — PR Fast Gate (`just test-pr`): inherits `fast` and skips heavy `slow_` / `gui_` / `e2e_`
+#             tests by naming convention (PR-modified test files are still run explicitly via `default`).
+#   ci      — full CI / Scheduled Full Sweep (`--profile ci`): runs everything without fail-fast,
+#             60s slow-test period, compact output hiding routine PASS lines.
 #
 # Project customization: feel free to add custom `test-groups` below (for example,
-# a GPU/Vulkan mutual-exclusion group with `max-threads = 1` and matching overrides).
+# a GPU/Vulkan mutual-exclusion group with `max-threads = 1`) or extend `profile.pr.default-filter`.
 # PENGJ_TEMPLATE_END
 
 [profile.default]

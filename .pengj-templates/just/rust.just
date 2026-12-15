@@ -15,11 +15,11 @@ build *ARGS:
 # Check (clippy with all features, warnings are errors)
 [windows]
 check *ARGS:
-    @bque run -- cargo clippy --all-targets --all-features -- -D warnings {{ARGS}}
+    @bque run -- cargo clippy --no-deps --all-targets --all-features -- -D warnings {{ARGS}}
     @if (Get-Command pengj-templates-cli -ErrorAction SilentlyContinue) { pengj-templates-cli target prune --auto --dir . }
 [unix]
 check *ARGS:
-    cargo clippy --all-targets --all-features -- -D warnings {{ARGS}}
+    cargo clippy --no-deps --all-targets --all-features -- -D warnings {{ARGS}}
     @command -v pengj-templates-cli >/dev/null 2>&1 && pengj-templates-cli target prune --auto --dir . || true
 
 # Test (cargo-nextest)

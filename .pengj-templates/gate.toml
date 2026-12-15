@@ -25,6 +25,9 @@
 #                           every scope; ["*"] (recommended default) accepts any
 #                           well-formed lower-case scope; a list pins a strict whitelist
 #                           (a segmented scope like `a/b` must match each part).
+#   fmt.scope               all (default, whole-workspace `cargo fmt --all -- --check`)
+#                           | diff (check only changed `.rs` files in the PR/push;
+#                           excludes `submodules/`).
 #   prepush.commands        optional extra commands the pre-push hook runs, in order,
 #                           after its built-in second-level checks (`cargo fmt --check`
 #                           and language guard). Defaults to [] so every push stays
