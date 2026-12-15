@@ -1,0 +1,32 @@
+# [SCHEDULED FULL SWEEP] Runs every 30 minutes on the default branch. Compares HEAD against CI_FULL_GREEN_SHA; exits in ~5s when unchanged.
+name: Scheduled Full Sweep
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force full sweep even if HEAD matches CI_FULL_GREEN_SHA"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+jobs:
+  sweep:
+    uses: pengjiaxusz/pengj-templates/.github/workflows/scheduled-full-sweep-reusable.yml@main
+    with:
+      project_slug: bque
+      default_branch: main
+      submodules: false
+      force: ${{ inputs.force || false }}
+    secrets: inherit

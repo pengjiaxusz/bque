@@ -1,0 +1,27 @@
+# [CACHE WARMER] Rebuilds and publishes the rolling zstd sccache dependency baseline whenever Cargo.lock or rust-toolchain.toml changes on main.
+name: Cache Warmer
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  warm:
+    uses: pengjiaxusz/pengj-templates/.github/workflows/cache-warmer-reusable.yml@main
+    with:
+      project_slug: bque
+      submodules: "false"
+      release_tag: cache-base
