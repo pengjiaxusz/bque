@@ -2,30 +2,37 @@
 
 Treat all accessible repositories across the user's personal account and organizations as **one unified engineering ecosystem**.
 
-## 1. Dynamic Repository Discovery (Zero Manual Registry)
+## 1. Dynamic Repository Discovery & Mandatory DAG Reconciliation Table
 
 Whenever an upstream change lands on its default branch (template updates, shared library/subrepo API changes, or shared CI/tooling changes):
-1. Enumerate accessible repositories with minimal REST quota: if a local/private hub registry (such as a private hub `config/repos.yaml`) or cached GraphQL repository list is available, read it first; otherwise query via GraphQL (separate 5,000 pts/h bucket) or paginate `GET /user/repos?affiliation=owner,organization_member&per_page=100` once per session.
-2. **Automatic Exclusions**:
-   - Skip `archived == true` repositories;
-   - Skip `fork == true` repositories and `ci-worker*` proxy repositories;
-   - Skip any repository explicitly listed in an optional user/repo ignore list.
-3. **Build Live Dependency Topology**:
-   - Inspect each candidate repo's default branch metadata (lightweight API/contents checks):
-     - `.pengj-templates/manifest.json` → depends on `pengj-templates`;
-     - `.pengj-templates/subrepo.toml` / `.gitmodules` → depends on listed subrepos;
-     - `Cargo.toml` / `package.json` / build manifests → depends on matching accessible git/path upstream repos.
-   - Sort impacted repositories in **topological order** (e.g., `pengj-templates` → shared libraries/frameworks → leaf application repos).
+1. **Mandatory Pre-Cascade Topology Scan**: Before cascading any upstream merge, run the bundled zero-dependency cross-repo discovery script to generate the authoritative full-account **DAG Cascade Reconciliation Table**:
 
-## 2. Cascading Update & Breaking Adaptation Rules
+```bash
+# Generate Markdown DAG reconciliation table (human & checkpoint readable)
+node .agents/skills/autopilot/scripts/discover-dependents.mjs --upstream <owner/repo> --markdown
 
-- **Upstream First, Zero Downstream Compat Debt**: Land and verify the upstream repository on its default branch first. Never add temporary compatibility shims in upstream just to delay downstream updates.
+# Structured JSON output (for subagent wave scheduling)
+node .agents/skills/autopilot/scripts/discover-dependents.mjs --upstream <owner/repo> --json
+```
+
+2. **Automatic Exclusions & Adaptive Default Branch**:
+   - Automatically scans all accessible non-archived, non-fork repositories (excluding `ci-worker*` proxies and optional ignore entries);
+   - Dynamically reads each repository's real `default_branch` from GitHub API (e.g., `main`, `dev` — **never** hardcode `main`).
+3. **Full-Spectrum Dependency Detection**:
+   - Inspects `.pengj-templates/manifest.json` (`pengj-templates` consumers), `.pengj-templates/subrepo.toml` / `.gitmodules` (`submodule`), `.pengj-templates/migrations.toml` (all registered watermarks), `Cargo.toml` (`cargo-git`), and `packaging/` / `.github/workflows/release*.yml` (`release-pin`).
+   - Sorts all impacted repositories in **topological order** (e.g., `pengj-templates` → shared libraries/frameworks → leaf application repos) and detects any mutual dependency cycles.
+
+## 2. Cascading Update, Migration Consumption & Breaking Adaptation Rules
+
+- **Mandatory Zero-Omission DAG Reconciliation Gate**: Every impacted active repository listed in the `discover-dependents.mjs` DAG Reconciliation Table MUST be upgraded, verified green, and merged to its default branch—or explicitly recorded in the reconciliation table with a concrete exemption reason—before the orchestrator may emit `AUTOPILOT_DONE`.
+- **Upstream First, Zero Downstream Compat Debt**: Land and verify the upstream repository on its default branch first (with sharded `docs/migrations/YYYY-MM-DD-<slug>.md` entries for public API/new-system changes). Never add temporary compatibility shims in upstream just to delay downstream updates.
 - **Interface-Ready Pipeline Pre-warm**: Once upstream core public interfaces/schemas stabilize on the integration branch (e.g. only independent UI tail tickets or final remote checks remain), Commander may pre-warm downstream isolated branches and read-only adaptation prep; as soon as upstream advances its default branch, bump submodule/dependencies immediately to eliminate pure cross-repo serial wait.
+- **Mutual Dependency Cycle Breaking (Source vs. Release Binary)**: When a source dependency and a release-binary dependency form a directed cycle (e.g., Repo B depends on Repo A by source, while Repo A's packaging workflow pins Repo B's release binary), break the cycle strictly in topological order: upgrade and release the source consumer (Repo B) first, then bump Repo A's packaging pin with `[skip-migration: <reason>]` so packaging-only updates terminate the cascade without infinite loops.
 - **One Bounded Subagent Per Downstream Repo**:
   - For repositories at the same topological level, dispatch independent **Downstream Propagator subagents** in parallel (respecting single-runner limits when Dagu is used).
   - **Template Cascade (`pengj-templates` changed)**: Run `pengj-templates-cli update --sync-skills` (or equivalent sync), automatically resolve `needs_review` / `conflicted` items and breaking template changes, stage precisely (never `git add .`), and commit in the target repo's configured `commit_zh` language.
   - **Auto-Sync Downstream Forks on Upstream `pengjiaxusz/ci-worker` Merge**: Whenever new commits land on `pengjiaxusz/ci-worker` `main`, without waiting for user prompting, the Agent MUST immediately enumerate all downstream forks via `gh api repos/pengjiaxusz/ci-worker/forks --jq '.[].full_name'` and fast-forward sync every fork to upstream `main` via `gh api -X POST repos/<fork>/merge-upstream -f branch=main`.
-  - **Library / Subrepo Cascade**: Bump the submodule pointer / git rev / version pin (following `subrepo-sync` conventions), refactor all broken call sites to the new upstream API cleanly (no compat wrappers), and remove obsolete local workarounds.
+  - **Library / Subrepo / Release-Pin Cascade**: Bump the submodule pointer, `Cargo.toml` git `rev`, or release version pin, invoke `dependency-migrate` (`migration-ledger.mjs pending` → adapt all `breaking`/`new-system`/`deprecation` entries → `mark-applied`) to consume the upstream `docs/migrations/*.md` ledger and advance `.pengj-templates/migrations.toml`, refactor all broken call sites cleanly (no compat wrappers), and remove obsolete local workarounds.
 
 ## 3. Verification Gates & Mandatory Default-Branch Merge
 

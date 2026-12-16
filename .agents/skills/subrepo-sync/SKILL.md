@@ -2,7 +2,7 @@
 name: subrepo-sync
 description: >-
 
-  Universal sub-repository / submodule synchronization, commit impact analysis, and adaptation workflow. Extract unapplied commits between baseline and target, cluster changes by semantic Conventional Commits and domain subsystems (motion, tokens, styles, components, breaking changes), safe checkout/update, guide host refactoring and replacement of handwritten wheels, and enforce host verification gates. Use when updating Git submodules, CMake FetchContent dependencies, embedded sub-repos, or syncing downstream repos with subrepo changes. Triggers: subrepo-sync, submodule-sync, subrepo, submodule, update-subrepo, upgrade-subrepo, sync-submodule.
+  Universal sub-repository / submodule synchronization, deterministic migration-ledger consumption, commit impact analysis, and adaptation workflow. After upgrading pointers, invokes dependency-migrate to consume upstream docs/migrations/*.md ledgers and advance .pengj-templates/migrations.toml watermarks, falling back to semantic Conventional Commits clustering when no ledger exists. Use when updating Git submodules, CMake FetchContent dependencies, embedded sub-repos, or syncing downstream repos with subrepo changes. Triggers: subrepo-sync, submodule-sync, subrepo, submodule, update-subrepo, upgrade-subrepo, sync-submodule.
 
 ---
 
@@ -10,26 +10,30 @@ description: >-
 
 # Sub-Repository Sync & Adaptation (Subrepo Sync)
 
-Safely upgrade sub-repositories (Git submodules, CMake FetchContent targets, vendored repos), extract unapplied commit history, cluster impact across subsystems, refactor host code, and enforce project gates.
+Safely upgrade sub-repositories (Git submodules, CMake FetchContent targets, vendored repos), consume upstream structured migration ledgers (`docs/migrations/*.md`) via `dependency-migrate`, advance `.pengj-templates/migrations.toml` watermarks, refactor host code, and enforce project gates.
 
 ## Quick Start
 
-Run the built-in detection script from repo root to inspect differences or update:
+Prefer the cross-platform migration ledger engine first whenever `.pengj-templates/migrations.toml` is present; fall back to the PowerShell commit-clustering helper only when an upstream has no migration ledger:
+
+```bash
+# 1. Inspect pending structured migration ledger entries (cross-platform, zero-dependency)
+node .agents/skills/dependency-migrate/scripts/migration-ledger.mjs pending
+
+# 2. Extract exact docs/migrations/*.md entries for a specific ref range
+node .agents/skills/dependency-migrate/scripts/migration-ledger.mjs diff \
+  --upstream <name> --from <old_ref> --to <new_ref>
+```
 
 ```powershell
-# 1. Inspect unapplied commits and analyze impact clustering
+# Fallback for legacy upstreams without docs/migrations/: cluster commits via PowerShell
 pwsh .agents/skills/subrepo-sync/scripts/show-unapplied-commits.ps1 -SubrepoPath "<path/to/subrepo>"
-
-# 2. Confirm and check out target commits directly
 pwsh .agents/skills/subrepo-sync/scripts/show-unapplied-commits.ps1 -SubrepoPath "<path/to/subrepo>" -Update
 ```
 
 ## The Registry Is the Single Source of Truth
 
-**Read `.pengj-templates/subrepo.toml` first.** It is the machine-readable registry of every
-sub-repository this project depends on: one `[[subrepo]]` table per entry, carrying the name,
-the relative path, the dependency mode, the upstream tracking branch and whether the
-sub-repository ships its own workspace definition.
+**Read `.pengj-templates/subrepo.toml` and `.pengj-templates/migrations.toml` first.** `.pengj-templates/subrepo.toml` is the machine-readable registry of every sub-repository this project depends on: one `[[subrepo]]` table per entry, carrying the name, the relative path, the dependency mode, the upstream tracking branch and whether the sub-repository ships its own workspace definition. `.pengj-templates/migrations.toml` tracks the migration watermark (`last_migrated_ref`, `applied_ids`, `dismissed_ids`) across `submodule`, `cargo-git`, and `release-pin` upstreams.
 
 ```toml
 [[subrepo]]
@@ -60,7 +64,7 @@ pengj-templates-cli subrepo list --dir .
 ## Standard Upgrade Workflow
 
 ```
-[0. Read the registry] ──► [1. Baseline & Target] ──► [2. Unapplied Commits & Clustering] ──► [3. Safe Checkout / Update] ──► [4. Host Refactor & Adapt] ──► [5. Gate Verification & Commit]
+[0. Read registries] ──► [1. Baseline & Target] ──► [2. Checkout / Pointer Update] ──► [3. Migration Ledger (dependency-migrate) / Fallback Clustering] ──► [4. Host Refactor & Watermark Advance] ──► [5. Gate Verification & Commit]
 ```
 
 ### Step 1: Baseline & Target Discovery
@@ -77,22 +81,31 @@ pengj-templates-cli subrepo list --dir .
    **the fetch is mandatory**), then check `git merge-base --is-ancestor <old> <new>`;
    finally confirm the target capability really exists in the source tree actually used for builds.
 
-### Step 2: Unapplied Commits & Semantic Impact Clustering
-Extract commits via `git log <old>..<new> --oneline --no-merges` and cluster:
-- **💥 Breaking Changes**: `feat!:`, `fix!:`, `BREAKING CHANGE:` ➔ Check signature & breaking API changes.
-- **🎬 Motion & Transitions**: `motion`, `easing`, `animate` ➔ Verify exit transitions, easing curves, and duration collapse.
-- **🎨 Tokens & Themes**: `token`, `theme`, `palette`, `color` ➔ Ensure foreground/background color coherence.
-- **📐 Styles & Layers**: `styles`, `cascade-layer`, `layer`, `css` ➔ Ensure cascade layer order is preserved.
-- **🧩 Canonical Components**: `component`, `feat(...)` ➔ Replace host handwritten wheels with upstream components.
-- **⚡ Performance & 🐛 Fixes**: `perf:`, `fix:` ➔ Clean up temporary workarounds in the host.
-
-### Step 3: Safe Checkout & Pointer Update
+### Step 2: Safe Checkout & Pointer Update
 - Verify host and subrepo working trees are clean (`git status --short`).
 - Checkout target commit in the subrepo (`git checkout <target-hash>` or `git submodule update`).
 
-### Step 4: Host Refactoring & Adaptation
-1. Replace duplicate host implementations with canonical components.
+### Step 3: Deterministic Migration Ledger Consumption (Primary) & Commit Clustering (Fallback)
+1. **Primary (`dependency-migrate`)**: Whenever `.pengj-templates/migrations.toml` registers this upstream (or the upstream maintains `docs/migrations/`), immediately run `node .agents/skills/dependency-migrate/scripts/migration-ledger.mjs pending` (or `diff --upstream <name> --from <old> --to <new>`) and follow the `dependency-migrate` skill to execute every pending `breaking`, `new-system`, and `deprecation` entry in chronological order.
+2. **Fallback (Semantic Commit Clustering)**: Only for upstreams without `docs/migrations/` entries, extract commits via `git log <old>..<new> --oneline --no-merges` and cluster:
+   - **💥 Breaking Changes**: `feat!:`, `fix!:`, `BREAKING CHANGE:` ➔ Check signature & breaking API changes.
+   - **🎬 Motion & Transitions**: `motion`, `easing`, `animate` ➔ Verify exit transitions, easing curves, and duration collapse.
+   - **🎨 Tokens & Themes**: `token`, `theme`, `palette`, `color` ➔ Ensure foreground/background color coherence.
+   - **📐 Styles & Layers**: `styles`, `cascade-layer`, `layer`, `css` ➔ Ensure cascade layer order is preserved.
+   - **🧩 Canonical Components**: `component`, `feat(...)` ➔ Replace host handwritten wheels with upstream components.
+   - **⚡ Performance & 🐛 Fixes**: `perf:`, `fix:` ➔ Clean up temporary workarounds in the host.
+
+### Step 4: Host Refactoring, Adaptation & Watermark Advancement
+1. Replace duplicate host implementations with canonical components and apply all `dependency-migrate` adaptations.
 2. Comply with project architecture red lines (declared in the project-specific area below).
+3. After adaptation and verification pass, atomically advance `.pengj-templates/migrations.toml` via:
+
+```bash
+node .agents/skills/dependency-migrate/scripts/migration-ledger.mjs mark-applied \
+  --upstream <name> --ref <new_ref> --apply <id1,id2> [--dismiss <id3>]
+```
+
+Then confirm zero remaining drift with `node .agents/skills/dependency-migrate/scripts/migration-ledger.mjs pending --fail-on-pending`.
 
 ### ⚠️ Rebuild the Test Target First (Stale Artifact Trap)
 
@@ -112,8 +125,8 @@ disappear. Before investigating, confirm the test executables were built *after*
 ### Step 5: Verification Gates & Conventional Commit
 1. Run host compilation, static checks, and unit tests.
 2. If the entry declares `expose_skills`, run `just doctor --fix` to refresh or self-heal projected links under `.agents/skills/`.
-3. Run project hygiene and UI verification gates.
-4. Commit host changes using Conventional Commits: `chore(deps): update <subrepo> to <short-hash> and adapt <changes>`.
+3. Run project hygiene, migration watermark check (`pengj-templates-cli migration check` / `gate check-migration`), and UI verification gates.
+4. Commit host changes (including updated `.pengj-templates/migrations.toml`) using Conventional Commits: `chore(deps): update <subrepo> to <short-hash> and adapt <changes>`.
 
 ## Progressive Disclosure & Reference
 

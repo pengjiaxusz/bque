@@ -1,0 +1,42 @@
+# PENGJ_TEMPLATE_START
+# .pengj-templates/migrations.toml — downstream dependency migration watermark
+#
+# [template-managed block] `update` replaces only what sits between START and END;
+# the [[upstream]] entries below belong to this project and are never overwritten.
+# Delete this block and `update` prepends a fresh one for you to review.
+#
+# This file records the migration watermark for each upstream dependency consumed
+# by this repository. `doctor`, `migration check`, and the `dependency-migrate`
+# skill all read this file as the single source of truth.
+#
+# Register each upstream dependency with its own [[upstream]] table:
+#
+#   [[upstream]]
+#   name = "example-lib"                # unique upstream name (required)
+#   repo = "owner/example-lib"          # GitHub owner/repo (required)
+#   kind = "submodule"                  # dependency kind (required), one of:
+#                                       #   submodule   — git submodule at `path`
+#                                       #   cargo-git   — Cargo git dependency in `manifest_path`
+#                                       #   release-pin — pinned release version in `path` via `pattern`
+#   path = "submodules/example-lib"     # required for `submodule` and `release-pin`
+#   manifest_path = "Cargo.toml"        # required for `cargo-git`
+#   pattern = 'VERSION\s*=\s*"([^"]+)"' # required regex for `release-pin` (group 1 or full match)
+#   last_migrated_ref = "01234567"      # last commit SHA or release tag migrated to
+#   applied_ids = []                    # migration ledger IDs already applied
+#   dismissed_ids = []                  # migration ledger IDs explicitly dismissed
+#
+# Everything below this block is yours: add, edit, or remove [[upstream]] tables freely.
+# Template updates preserve your entries byte-for-byte and only refresh this explanation.
+# PENGJ_TEMPLATE_END
+
+[[upstream]]
+name = "unbound-updater"
+repo = "unbound-ui/unbound-updater"
+kind = "cargo-git"
+manifest_path = "Cargo.toml"
+last_migrated_ref = "19b83ae576640fa7be99b897aaf58cd42ea5c5ca"
+applied_ids = [
+  "2026-12-13-external-updater-atomic-tx-and-receipt-sync",
+  "2026-12-15-three-crate-workspace-and-ui-bridge-split",
+]
+dismissed_ids = []
