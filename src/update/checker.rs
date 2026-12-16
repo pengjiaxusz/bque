@@ -1,12 +1,12 @@
 use super::REPO_SLUG;
 use crate::ui::ColorTheme;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use unbound_updater_core::{
     ArchiveExtractor, GitHubReleaseSource, ReleaseSource, SemVer, SystemArchiveExtractor,
     UpdaterEngine, VersionPolicy, cleanup_old_backups,
 };
-use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
 
 const DEFAULT_CHECK_INTERVAL_HOURS: i64 = 24;
 const DEFAULT_NOTIFY_INTERVAL_HOURS: i64 = 24;
