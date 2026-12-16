@@ -3,12 +3,12 @@ use super::checker::clean_old_binaries;
 use crate::cli::UpdateArgs;
 use crate::ui::ColorTheme;
 use anyhow::{Result, anyhow};
+use std::path::{Path, PathBuf};
 use unbound_updater_core::{
     ArchiveExtractor, GitHubReleaseSource, InstallLayout, PlatformTarget, ReleaseSource, SemVer,
     SystemArchiveExtractor, UpdateConfig, UpdateError, UpdateReport, UpdateResult, UpdaterEngine,
     VersionPolicy,
 };
-use std::path::{Path, PathBuf};
 
 fn build_version_policy(args: &UpdateArgs) -> VersionPolicy {
     let mut policy = match args.tag.as_deref().and_then(|raw| SemVer::parse(raw).ok()) {
@@ -206,11 +206,11 @@ pub fn handle_update(args: UpdateArgs) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use unbound_updater_core::{
         CHECKSUM_MANIFEST_NAME, ChecksumVerifier, MemoryArchiveExtractor, MemoryReleaseSource,
         ReleaseMetadata,
     };
-    use std::sync::atomic::{AtomicU64, Ordering};
 
     static TEST_SEQ: AtomicU64 = AtomicU64::new(0);
 
