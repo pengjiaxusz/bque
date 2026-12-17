@@ -67,6 +67,20 @@ pengj-templates-cli subrepo list --dir .
 [0. Read registries] ──► [1. Baseline & Target] ──► [2. Checkout / Pointer Update] ──► [3. Migration Ledger (dependency-migrate) / Fallback Clustering] ──► [4. Host Refactor & Watermark Advance] ──► [5. Gate Verification & Commit]
 ```
 
+### Step 0: 0-API Freshness Short-Circuit (Mandatory at Start & Before Opening a PR)
+Before syncing, building, or opening a PR, run a deterministic **0-API freshness check** against the host default branch so concurrent cascades never waste builds or open superseded PRs:
+
+```bash
+git fetch origin <default_branch>
+ORIGIN_SUBMOD_SHA=$(git rev-parse "origin/<default_branch>:<subrepo-path>")
+if git -C <subrepo-path> merge-base --is-ancestor <target_sha> "$ORIGIN_SUBMOD_SHA"; then
+  echo "Already included/superseded by origin/<default_branch> ($ORIGIN_SUBMOD_SHA); stop immediately."
+  exit 0
+fi
+```
+
+If `<target_sha>` is already an ancestor of `<origin_default_submod_sha>`, **stop immediately** and report that the target commit is already superseded/included on `<default_branch>`. Re-run this exact 0-API check right before pushing or opening a PR.
+
 ### Step 1: Baseline & Target Discovery
 1. Read current baseline commit: `git -C <subrepo-path> rev-parse HEAD`.
 2. Discover target commit source:
@@ -126,7 +140,7 @@ disappear. Before investigating, confirm the test executables were built *after*
 1. Run host compilation, static checks, and unit tests.
 2. If the entry declares `expose_skills`, run `just doctor --fix` to refresh or self-heal projected links under `.agents/skills/`.
 3. Run project hygiene, migration watermark check (`pengj-templates-cli migration check` / `gate check-migration`), and UI verification gates.
-4. Commit host changes (including updated `.pengj-templates/migrations.toml`) using Conventional Commits: `chore(deps): update <subrepo> to <short-hash> and adapt <changes>`.
+4. Re-run the Step 0 0-API freshness check (`git fetch origin <default_branch>` + `git merge-base --is-ancestor <target_sha> <origin_default_submod_sha>`) right before opening a PR; if already superseded/included, stop cleanly without opening a redundant PR. Otherwise commit host changes (including updated `.pengj-templates/migrations.toml`) using Conventional Commits: `chore(deps): update <subrepo> to <short-hash> and adapt <changes>`.
 
 ## Progressive Disclosure & Reference
 

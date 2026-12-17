@@ -14,7 +14,7 @@ Long contexts degrade model focus. The **main orchestrator agent (Commander)** m
     - `HANDOFF`: Mid-flight handoff threshold reached; handoff artifact persisted to `~/.cache/autopilot/<run-slug>/` for fresh successor.
     - `SPEC_INVALIDATED`: Primary code evidence refutes core Spec premises or breaks parallel contracts; plan-level hard rollback required.
     - `BLOCKED`: External hard blocker or safety redline hit.
-  - **Fixed Receipt Fields**: Status code (`OK | NEED_DECISION | HANDOFF | SPEC_INVALIDATED | BLOCKED`), Commit/PR/Issue pointers, one-line verification summary, blocker or decision point (omit if none), and detailed artifact/handoff path or comment URL.
+  - **Fixed Receipt Fields**: Status code (`OK | NEED_DECISION | HANDOFF | SPEC_INVALIDATED | BLOCKED`), Commit/PR/Issue pointers written as **plain-text identifiers** (e.g., `owner/repo#2132`, never Markdown link syntax `[#2132](...)` which platform link rewriters can corrupt into `[invalid URL]`), one-line verification summary, blocker or decision point (omit if none), and detailed artifact/handoff path or plain URL. Whenever writing Markdown containing backticks to GitHub (PR/Issue bodies or comments), always use single-quoted heredocs (`cat <<'EOF'`) so backticks are never expanded by the shell.
 
 ## 2. Subagent Role Matrix & Reverse Check-in Protocol
 
