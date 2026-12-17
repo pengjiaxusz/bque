@@ -14,21 +14,31 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 
 # Locate the CLI: PATH first, then the installation directory. The second step matters for terminals opened before the installer refreshed PATH — without it a working install would look like a missing one.
+cli=""
 if command -v pengj-templates-cli >/dev/null 2>&1; then
-    exec pengj-templates-cli gate hook pre-commit
+    cli="pengj-templates-cli"
+else
+    for candidate in \
+        "${PENGJ_INSTALL_DIR:+$PENGJ_INSTALL_DIR/bin/pengj-templates-cli.exe}" \
+        "${PENGJ_INSTALL_DIR:+$PENGJ_INSTALL_DIR/bin/pengj-templates-cli}" \
+        "${LOCALAPPDATA:+$LOCALAPPDATA/pengj-templates/bin/pengj-templates-cli.exe}" \
+        "${XDG_DATA_HOME:+$XDG_DATA_HOME/pengj-templates/bin/pengj-templates-cli}" \
+        "${HOME:+$HOME/.local/share/pengj-templates/bin/pengj-templates-cli}"
+    do
+        if [ -x "$candidate" ]; then
+            cli="$candidate"
+            break
+        fi
+    done
 fi
 
-for candidate in \
-    "${PENGJ_INSTALL_DIR:+$PENGJ_INSTALL_DIR/bin/pengj-templates-cli.exe}" \
-    "${PENGJ_INSTALL_DIR:+$PENGJ_INSTALL_DIR/bin/pengj-templates-cli}" \
-    "${LOCALAPPDATA:+$LOCALAPPDATA/pengj-templates/bin/pengj-templates-cli.exe}" \
-    "${XDG_DATA_HOME:+$XDG_DATA_HOME/pengj-templates/bin/pengj-templates-cli}" \
-    "${HOME:+$HOME/.local/share/pengj-templates/bin/pengj-templates-cli}"
-do
-    if [ -x "$candidate" ]; then
-        exec "$candidate" gate hook pre-commit
+if [ -n "$cli" ]; then
+    if [ "${PENGJ_CLOUD_SANDBOX:-0}" = "1" ]; then
+        echo "[gate] PENGJ_CLOUD_SANDBOX=1: local rustfmt is deferred to devbox fmt-diff; running pengj-templates-cli gate check." >&2
+        exec "$cli" gate check
     fi
-done
+    exec "$cli" gate hook pre-commit
+fi
 
 echo "[gate] commit blocked: pengj-templates-cli was not found on PATH or in the installation directory." >&2
 echo "[gate] rustfmt and the code language guard live inside the CLI, so there is no local check to fall back to. Install it once and the gate comes with it:" >&2
