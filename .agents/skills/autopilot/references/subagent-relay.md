@@ -1,3 +1,4 @@
+
 # Subagent Orchestration & Bounded-Context Relay (Autopilot Reference)
 
 ## 1. Ultra-Thin Orchestrator Discipline
@@ -11,7 +12,7 @@ Long contexts degrade model focus. The **main orchestrator agent (Commander)** m
   - **Fixed 5-State Receipt Enum**:
     - `OK`: Task completed and verification passed.
     - `NEED_DECISION`: Unresolved boundary or ambiguity encountered mid-flight; Reverse Check-in raised.
-    - `HANDOFF`: Mid-flight handoff threshold reached; handoff artifact persisted to `~/.cache/autopilot/<run-slug>/` for fresh successor.
+    - `HANDOFF`: Internal `subagent-relay` threshold reached; relay artifact persisted to `~/.cache/autopilot/<run-slug>/` for a fresh successor slot (internal subagent relay only—never confuse with user-initiated `.agents/skills/handoff/SKILL.md`).
     - `SPEC_INVALIDATED`: Primary code evidence refutes core Spec premises or breaks parallel contracts; plan-level hard rollback required.
     - `BLOCKED`: External hard blocker or safety redline hit.
   - **Fixed Receipt Fields**: Status code (`OK | NEED_DECISION | HANDOFF | SPEC_INVALIDATED | BLOCKED`), Commit/PR/Issue pointers written as **plain-text identifiers** (e.g., `owner/repo#2132`, never Markdown link syntax `[#2132](...)` which platform link rewriters can corrupt into `[invalid URL]`), one-line verification summary, blocker or decision point (omit if none), and detailed artifact/handoff path or plain URL. Whenever writing Markdown containing backticks to GitHub (PR/Issue bodies or comments), always use single-quoted heredocs (`cat <<'EOF'`) so backticks are never expanded by the shell. For `user-attachments` media URLs during visual closure, Commander MUST read raw bare URLs directly from the on-disk `visual-evidence.md` file or raw `visual-attach` CLI stdout (never copying URLs from subagent natural-language receipts).
@@ -96,12 +97,14 @@ Trigger thresholds, clean-boundary gating (`0` active background subagents), bar
 - Active/reusable slot IDs only if a PR still needs lightweight rebase/re-test or a `QA Shard Inspector` has remaining quota (e.g., `Worker-1 (QA Shard, 1/2)`; never list retired single-ticket slots or non-reusable roles)
 - Exact first action to take upon resume
 
-## 5. Standardized Handoff Artifact (Zero Repo Pollution)
+## 5. Standardized Internal Subagent-Relay Artifact (`subagent-relay`, Zero Repo Pollution)
 
-Write handoff notes, review reports, and research notes that need cross-subagent or cross-session consumption to a shared persistent directory outside the tracked repository workspace (e.g., `~/workspace/.agent-tmp/<spec>/` or `~/.cache/autopilot/<run-slug>/`; `%LOCALAPPDATA%\autopilot\<run-slug>\` on Windows — zero repo pollution) or post them directly as a Draft PR / Issue comment and pass the URL, ensuring every successor across isolated containers/sandboxes can read them reliably (avoiding container-local `/tmp/*.md` broken links); strip all secrets/tokens.
+> **Strict Boundary**: This section applies **only** to internal Commander ↔ subagent bounded-context relay (`subagent-relay`). Whenever the **user** initiates a cross-session handoff ("handoff", "hand off", "pass to the next agent"), do **not** use local `~/.cache/autopilot/` files—immediately switch to `.agents/skills/handoff/SKILL.md` (PR-first handoff + PR/Issue comment + 3–5 line baton-pass prompt) and do **not** emit `AUTOPILOT_CONTINUE`.
+
+Write internal `subagent-relay` notes, review reports, and research notes that need cross-subagent consumption to a shared persistent directory outside the tracked repository workspace (e.g., `~/workspace/.agent-tmp/<spec>/` or `~/.cache/autopilot/<run-slug>/`; `%LOCALAPPDATA%\autopilot\<run-slug>\` on Windows — zero repo pollution) or post them directly as a Draft PR / Issue comment and pass the URL, ensuring every successor across isolated containers/sandboxes can read them reliably (avoiding container-local `/tmp/*.md` broken links); strip all secrets/tokens.
 
 ```markdown
-# Handoff: <task / ticket / repo name>
+# Subagent Relay: <task / ticket / repo name>
 
 ## Pointer State
 - Repo & Branch: `<org/repo>` @ `<branch>` (HEAD `<sha>`)
@@ -125,3 +128,4 @@ Write handoff notes, review reports, and research notes that need cross-subagent
 ```
 
 The main orchestrator passes **only the handoff file path**, target `SKILL.md` path(s), and the concise goal to the newly spawned successor subagent.
+
