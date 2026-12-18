@@ -16,9 +16,8 @@
     "channel": "nightly",
     "chinese_programming": false,
     "commit_and_push": true,
-    "commit_zh": false,
     "edition": "2024",
-    "skill_lang": "en",
+    "repo_lang": "en",
     "skills": [
       "autopilot",
       "bque",

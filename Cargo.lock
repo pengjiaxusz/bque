@@ -485,7 +485,7 @@ dependencies = [
 [[package]]
 name = "unbound-updater-core"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-updater.git?rev=19b83ae576640fa7be99b897aaf58cd42ea5c5ca#19b83ae576640fa7be99b897aaf58cd42ea5c5ca"
+source = "git+https://github.com/unbound-ui/unbound-updater.git?rev=9ff03f3764eb23ba78d2df0599b43a9261ebcfe8#9ff03f3764eb23ba78d2df0599b43a9261ebcfe8"
 
 [[package]]
 name = "unicode-ident"
