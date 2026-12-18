@@ -17,7 +17,9 @@
 #                           rejects comments written in the other language.
 #   lang.max_ratio          tolerated share of string violations per file, 0 = none.
 #   lang.max_ident_ratio    tolerated share of identifier violations per file.
-#   commit.subject_lang     subject language: zh | en.
+#   repo_lang               primary repository language: zh | en (default: zh).
+#                           Drives both commit subject language and CI workflow language gate
+#                           (`check-ci-lang`). Falls back to legacy `commit.subject_lang` if unset.
 #   commit.subject_min_han  minimum Han characters in a Chinese subject.
 #   commit.max_header       maximum characters in the header line.
 #   commit.types            allowed conventional-commit types.
@@ -68,6 +70,7 @@
 mode = "english"
 lang.max_ratio = 0.01
 lang.max_ident_ratio = 0.0
+repo_lang = "en"
 commit.subject_lang = "en"
 commit.subject_min_han = 2
 commit.max_header = 100
