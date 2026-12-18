@@ -1,6 +1,20 @@
+
 # Federated Cross-Repo Topology & Cascading Merge (Autopilot Reference)
 
 Treat all accessible repositories across the user's personal account and organizations as **one unified engineering ecosystem**.
+
+## 0. Event-Driven Urgency Classifier & Deferred Accumulation (Zero Cron, Zero Manual Trigger)
+
+Not every upstream merge warrants an immediate full-fleet cascade. Classify every upstream merge automatically before cascading:
+1. **Immediate Full Cascade (Push Now)**: Mandatory when ANY of the following holds:
+   - Breaking API/schema/template changes or sentinel/protocol changes that downstream consumers must adopt immediately;
+   - Cross-repo bug fixes, CI/gate blockers, security/privacy fixes, or high-impact workflow rules with immediate value;
+   - Zero-cost fast-forward fork syncs (`ci-worker`);
+   - **Accumulation Auto-Flush triggered**: deferred upstream commits since the last full cascade have reached **>= 5 commits** OR **>= 14 days**.
+2. **Deferred Accumulation (Hold Upstream, No Immediate Cascade)**: Minor wording/prompt polish, niche skill tweaks, docs/comments, or 100% backward-compatible additive helpers with no urgent consumer. Stop cleanly after merging upstream—these commits accumulate naturally on upstream's default branch and are absorbed automatically via **3 zero-cron, zero-manual events**:
+   - **Lazy Pull on Touch**: Whenever any cloud agent enters a downstream repo to work, it checks if templates/skills lag upstream and syncs them cleanly on entry (keeping the single-repo sync branch lock `chore/upstream-sync` to avoid multi-agent collisions, and never mixing unrelated library bumps into feature PRs).
+   - **Piggyback on Next Immediate Cascade**: The next high-impact upstream cascade naturally carries all accumulated upstream commits in one pass.
+   - **Accumulation Auto-Flush**: Once accumulated deferred commits hit **>= 5 commits** or **>= 14 days**, the current upstream merge automatically upgrades to an Immediate Full Cascade.
 
 ## 1. Dynamic Repository Discovery & Mandatory DAG Reconciliation Table
 
@@ -24,7 +38,7 @@ node .agents/skills/autopilot/scripts/discover-dependents.mjs --upstream <owner/
 
 ## 2. Cascading Update, Migration Consumption & Breaking Adaptation Rules
 
-- **Mandatory Zero-Omission DAG Reconciliation Gate**: Every impacted active repository listed in the `discover-dependents.mjs` DAG Reconciliation Table MUST be upgraded, verified green, and merged to its default branch—or explicitly recorded in the reconciliation table with a concrete exemption reason—before the orchestrator may emit `AUTOPILOT_DONE`.
+- **Mandatory Zero-Omission DAG Reconciliation Gate**: Every impacted active repository listed in the `discover-dependents.mjs` DAG Reconciliation Table MUST be upgraded, verified green, and merged to its default branch—or explicitly recorded in the reconciliation table with a concrete exemption reason—before the orchestrator may emit `【auto-finished】`.
 - **Upstream First, Zero Downstream Compat Debt**: Land and verify the upstream repository on its default branch first (with sharded `docs/migrations/YYYY-MM-DD-<slug>.md` entries for public API/new-system changes). Never add temporary compatibility shims in upstream just to delay downstream updates.
 - **Interface-Ready Pipeline Pre-warm**: Once upstream core public interfaces/schemas stabilize on the integration branch (e.g. only independent UI tail tickets or final remote checks remain), Commander may pre-warm downstream isolated branches and read-only adaptation prep; as soon as upstream advances its default branch, bump submodule/dependencies immediately to eliminate pure cross-repo serial wait.
 - **Mutual Dependency Cycle Breaking (Source vs. Release Binary)**: When a source dependency and a release-binary dependency form a directed cycle (e.g., Repo B depends on Repo A by source, while Repo A's packaging workflow pins Repo B's release binary), break the cycle strictly in topological order: upgrade and release the source consumer (Repo B) first, then bump Repo A's packaging pin with `[skip-migration: <reason>]` so packaging-only updates terminate the cascade without infinite loops.
@@ -60,3 +74,4 @@ Every single repository—upstream or downstream—must pass the same hard gates
 If a pain point originates in a **private** downstream application repo and requires changing a **public** upstream library or `pengj-templates`:
 - Issues, PRs, commits, ADRs, and comments pushed to the **public** upstream repository must **never** leak private repo names, business logic, internal paths, or secrets.
 - Land the generic upstream change first, then switch back to the private downstream repo to consume and adapt it.
+
