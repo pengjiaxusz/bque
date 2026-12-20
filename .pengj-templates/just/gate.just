@@ -4,6 +4,7 @@
 # Run the code language guard over the whole working tree
 gate-check:
     @pengj-templates-cli gate check
+    @pengj-templates-cli gate check-ci-lang
 
 # Check generated docs follow the language axis: en projects contain no Han, zh projects' human-facing copy contains Chinese. Acts only on template-managed files from the manifest.
 gate-lang:

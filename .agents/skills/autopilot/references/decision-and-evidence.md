@@ -1,4 +1,3 @@
-
 # Decision & Evidence Protocol (Autopilot Reference)
 
 ## 1. Evidence-First Mandate (No Research, No Opinion)
@@ -66,4 +65,3 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
 2. **`S3` Aesthetic & Design Decisions**: Do **not** stop for human taste calls—settle autonomously from existing design tokens, ADRs, and accessibility/UX evidence.
 3. **Convergence Retries**: If a subagent stalls on the same failure, trigger a fresh-context `handoff` with a new strategy rather than giving up; if step headroom is low, externalize the checkpoint and emit `【auto-resume: <step_fingerprint>】`.
 4. **Zero `HUMAN` Sentinel & Zero Polite Early-Stop**: **Never** emit `AUTOPILOT_BLOCKED_HUMAN` (or any `HUMAN` stop marker), **never** omit the final bi-state sentinel, and **never** end a turn asking *"If you'd like me to proceed, I can start Wave N..."* while unmerged PRs or remaining defects exist.
-
