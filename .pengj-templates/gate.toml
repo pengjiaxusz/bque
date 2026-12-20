@@ -55,11 +55,28 @@
 #                           carries `[skip-migration: <reason>]`. Empty = disabled.
 #   migration.doc_dir       directory holding upstream migration ledger entries
 #                           (default: "docs/migrations").
+#   ui_copy.scan_paths      optional list of relative paths/prefixes (Rust/JSON files or
+#                           directories) scanned for internal dev info leaking into
+#                           user-facing UI copy. Empty = disabled.
+#   ui_copy.extra_forbidden optional project-specific forbidden substrings merged with
+#                           built-in rules (doc-id, internal-path, storage-engine,
+#                           dev-jargon, dev-placeholder).
+#   ui_copy.allow_patterns  optional substrings; lines/strings matching any entry pass.
+#   ui_copy.allow_files     optional path substrings/prefixes exempted from scanning.
+#   ui_copy.disabled_rules  optional built-in rule IDs to disable.
 #
 # Optional `[migration]` example (uncomment below the managed block in upstream repos):
 #   [migration]
 #   watch_paths = ["crates/core/src/**"]
 #   doc_dir = "docs/migrations"
+#
+# Optional `[ui_copy]` example (uncomment below the managed block in UI repos):
+#   [ui_copy]
+#   scan_paths = ["crates/ui/src", "crates/ui/i18n"]
+#   extra_forbidden = []
+#   allow_patterns = []
+#   allow_files = []
+#   disabled_rules = []
 #
 # Editing this block is pointless — the next `update` overwrites it. Edit the values.
 # Only keys below the block: prose sitting outside it would be frozen forever, which is

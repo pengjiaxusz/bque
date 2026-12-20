@@ -51,7 +51,7 @@ run *ARGS:
 
 ## 4. Editing a template `.just` file
 
-Human-facing comments must carry both language branches (`{% if options["skill_lang"] | default("zh") == "en" %} … `{% else %} … `{% endif %}`), and the rendered zh output must stay byte-identical to the previous version. Literal just variables such as `{{ARGS}}` must be wrapped in a minijinja raw block — copy the exact form from the examples above or any existing `.just` template. Gate imports on `layers`; keep the module header naming the owning layer.
+Human-facing comments must carry both language branches (`{% if options["repo_lang"] | default("zh") == "en" %} … `{% else %} … `{% endif %}`), and the rendered zh output must stay byte-identical to the previous version. Literal just variables such as `{{ARGS}}` must be wrapped in a minijinja raw block — copy the exact form from the examples above or any existing `.just` template. Gate imports on `layers`; keep the module header naming the owning layer.
 
 Full command mapping, more pitfalls, and the no-bque fallback: [references/command-map.md](references/command-map.md).
 

@@ -1,4 +1,3 @@
-
 # Federated Cross-Repo Topology & Cascading Merge (Autopilot Reference)
 
 Treat all accessible repositories across the user's personal account and organizations as **one unified engineering ecosystem**.
@@ -74,4 +73,3 @@ Every single repository—upstream or downstream—must pass the same hard gates
 If a pain point originates in a **private** downstream application repo and requires changing a **public** upstream library or `pengj-templates`:
 - Issues, PRs, commits, ADRs, and comments pushed to the **public** upstream repository must **never** leak private repo names, business logic, internal paths, or secrets.
 - Land the generic upstream change first, then switch back to the private downstream repo to consume and adapt it.
-

@@ -137,7 +137,7 @@ After drafting, verify:
 
 ## Bilingual & Framework Requirements (this repo)
 
-- All agent-layer content (this `SKILL.md` + `AGENTS.md`) must be bilingual via `{% if options["skill_lang"] == "en" %}` ... `{% else %}` ... `{% endif %}` branches (zh is default); frontmatter `description` must also branch.
+- All agent-layer content (this `SKILL.md` + `AGENTS.md`) must be bilingual via `{% if options["repo_lang"] == "en" %}` ... `{% else %}` ... `{% endif %}` branches (zh is default); frontmatter `description` must also branch.
 - **Only documentation is bilingual — code is not.** Scripts under `.agents/skills/*/scripts/` are always English: identifiers, structured field names (`type` / `source` / `entry` …), comments, and log output. They are shared infrastructure executed by agents, CI and other tools, so Chinese identifiers break encoding, diffing and shell/tooling hand-off. Translate the intent into `SKILL.md` instead of localizing the script.
 - Four independent language axes: `chinese_programming` (identifiers in the *target project's* code), `skill_lang` (documentation language), `commit_zh` (commit message language), and skill scripts (always English, no option).
 - Copy the structure of the `commit` skill for new skills; when adding a language, extend the `skill_lang` validation in CLI / core.

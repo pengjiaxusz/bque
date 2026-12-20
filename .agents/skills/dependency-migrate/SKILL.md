@@ -47,6 +47,10 @@ Read each pending migration entry in chronological filename order (`YYYY-MM-DD-<
 | **`new-system`** | Evaluate whether the new upstream subsystem replaces legacy code or unlocks required capabilities in this repository. Adopt and integrate it when applicable; if intentionally deferred or not applicable, document why in the PR summary. | Record ID under `--apply` (adopted) or `--dismiss` (intentionally skipped). |
 | **`deprecation`** | Migrate call sites away from deprecated APIs immediately when low-risk; if deferred, open or link a tracking issue before dismissing. | Record ID under `--apply` (migrated) or `--dismiss` (tracked follow-up). |
 
+**`applied_ids` vs `dismissed_ids` Red Line (Strictly Mutually Exclusive)**:
+- If this repository does **not** use the affected module, requires **zero** business code changes, and is evaluated as not needing adoption, **always record it under `dismissed_ids` (`--dismiss`)**—never put it into `applied_ids` out of habit.
+- The same migration ID **must never** appear in both `applied_ids` and `dismissed_ids`. `mark-applied` automatically removes newly applied IDs from `dismissed_ids` and newly dismissed IDs from `applied_ids`, and `pending` / `gate check-migration` / `migration check` fail loudly on any overlap.
+
 ### Step 3: Verify Before Advancing Watermark
 
 Run the verification steps listed in each entry's `verification` frontmatter field. In no-build cloud sandboxes, delegate compilation and test suites to remote CI / `ci-worker` per `verify-routing`—never run `cargo`/`rustc`/`just` locally in a no-build environment.

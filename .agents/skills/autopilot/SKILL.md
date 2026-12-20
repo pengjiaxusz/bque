@@ -1,12 +1,9 @@
 ---
 name: autopilot
 description: >-
-
   Fully autonomous end-to-end engineering orchestrator: give it a pain point, goal, or /qa-accept command and it handles evidence gathering, sharded QA sweeps (Tier Q), adversarial dual-agent Grill (Griller ↔ Commander), non-stop Wayfinder relay (Tier C), prototyping/benchmarking, architectural decisions, Planner-delegated to-spec/to-tickets with single-batch Reverse Check-in, parallel bounded-context subagent implementation with self-read skills, step-budget compression, and bi-state checkpoint-resume sentinels, direct fixing of discovered pre-existing & non-target issues, review, CI verification, mandatory auto-merge to default branch, cascading updates across all accessible related repositories, and a plain-language, human-readable delivery summary.
-
 disable-model-invocation: true
 ---
-
 
 # Autopilot (Fully Autonomous End-to-End Orchestrator)
 
@@ -81,8 +78,9 @@ All atomic skills remain intact for manual invocation. When `autopilot` orchestr
 ### Phase 3: Mandatory Merge, Post-Merge QA & Federated Downstream Cascade
 - **Primary Repo Hard Merge Gate**:
   1. For PRs touching `.github/visual-manifest.toml` `ui_paths`, dispatch `Visual Verifier` **ONLY after UI code is frozen** (no pending UI `Fixer` edits) so visual evidence matches the final merged HEAD SHA; confirm `gate.yml` visual evidence is green on the non-draft PR, read raw `user-attachments` bare URLs directly from the on-disk `visual-evidence.md` file or raw `visual-attach` CLI stdout as the single source of truth (never copy URLs from subagent natural-language receipts, which platforms may rewrite), and on UI parent `spec` closure post the 4-section Visual Closure Brief + delegate gallery updates to `visual-boards` (compression specs and brief format in [references/tier-workflows.md](references/tier-workflows.md) §3).
-  2. Whenever a PR undergoes `git rebase origin/<default_branch>` and upstream had new commits, re-verify the affected test subset on the hot worker before merging. Then mark Ready for Review and merge into the dynamically detected default branch (linear `rebase`/`squash` preferred; batch multi-PR waves in one `set -e` script).
-  3. **Post-Merge Verification & Branch Cleanup Guard**: Always verify `gh pr view <N> --json state,mergedAt -q '.state == "MERGED"'` (or REST `.merged == true`) **before** closing the primary Issue or setting Status `Done`, then run `node .agents/skills/setup-matt-pocock-skills/scripts/gh-issue-ops.mjs cleanup-merged-branches --pr <N>` to delete merged sub-ticket remote branches cleanly, and confirm `verify-issue --issue <N> --expect-status Done` (or `verify-spec --spec <N>`) passes.
+  2. For any Rust repository PR touching `Cargo.toml`, `*/Cargo.toml`, or `submodules/*`, verify `cargo metadata --locked --format-version 1 >/dev/null` (or `devbox lock-sync --check`) passes on the hot worker before merging so an out-of-sync `Cargo.lock` never lands on the default branch and breaks releases.
+  3. Whenever a PR undergoes `git rebase origin/<default_branch>` and upstream had new commits, re-verify the affected test subset on the hot worker before merging. Then mark Ready for Review and merge into the dynamically detected default branch (linear `rebase`/`squash` preferred; batch multi-PR waves in one `set -e` script).
+  4. **Post-Merge Verification & Branch Cleanup Guard**: Always verify `gh pr view <N> --json state,mergedAt -q '.state == "MERGED"'` (or REST `.merged == true`) **before** closing the primary Issue or setting Status `Done`, then run `node .agents/skills/setup-matt-pocock-skills/scripts/gh-issue-ops.mjs cleanup-merged-branches --pr <N>` to delete merged sub-ticket remote branches cleanly, and confirm `verify-issue --issue <N> --expect-status Done` (or `verify-spec --spec <N>`) passes.
 - **Tier Q Finalization**: Run post-merge final QA verification and advance the QA watermark only on 100% green (`references/tier-workflows.md` §2).
 - **Federated Downstream Cascade**: When changes affect `pengj-templates` or any upstream library/subrepo, run `node .agents/skills/autopilot/scripts/discover-dependents.mjs --upstream <owner/repo> --markdown`, dispatch 1 fresh subagent per impacted downstream repo in topological order (`references/cross-repo-topology.md`), and verify every downstream PR is `MERGED`.
 
@@ -98,4 +96,3 @@ Write for a human teammate checking back in—not an engineering audit log. The 
    - **No** routine pipeline housekeeping (*"independent reviewer VERDICT: APPROVE"*, *"Squash merged"*, *"verify-spec ok: true"*, *"topology scan"*, *"warm machine released / worktree cleaned / process stopped"*). All-green checks, merges, and cleanups are the baseline—mention passing verification in at most one brief clause, and only elaborate when something **failed, degraded, or needs human action**.
 4. **Primary PR & Primary Issue Only**: List the merged primary PR and closed primary Issue (include a `text` code block with plain URLs so clients do not rewrite links; omit child tickets and intermediate branches).
 5. **Bi-State Sentinel Closure**: Verify all completion criteria and end with the single bare sentinel line (`【auto-finished】` or `【auto-resume: <step_fingerprint>】`) per the Bi-State Checkpoint-Resume Protocol above.
-

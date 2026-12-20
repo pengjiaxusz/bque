@@ -1,4 +1,3 @@
-
 # Subagent Orchestration & Bounded-Context Relay (Autopilot Reference)
 
 ## 1. Ultra-Thin Orchestrator Discipline
@@ -128,4 +127,3 @@ Write internal `subagent-relay` notes, review reports, and research notes that n
 ```
 
 The main orchestrator passes **only the handoff file path**, target `SKILL.md` path(s), and the concise goal to the newly spawned successor subagent.
-
