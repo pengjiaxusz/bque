@@ -1,4 +1,4 @@
-# Federated Cross-Repo Topology & Cascading Merge (Autopilot Reference)
+# Federated Cross-Repo Topology & Cascading Merge (Go Reference)
 
 Treat all accessible repositories across the user's personal account and organizations as **one unified engineering ecosystem**.
 
@@ -22,10 +22,10 @@ Whenever an upstream change lands on its default branch (template updates, share
 
 ```bash
 # Generate Markdown DAG reconciliation table (pass --check-migration <id> when an upstream migration ledger exists)
-node .agents/skills/autopilot/scripts/discover-dependents.mjs --upstream <owner/repo> --check-migration <id> --markdown
+node .agents/skills/go/scripts/discover-dependents.mjs --upstream <owner/repo> --check-migration <id> --markdown
 
 # Structured JSON output (for subagent wave scheduling)
-node .agents/skills/autopilot/scripts/discover-dependents.mjs --upstream <owner/repo> --json
+node .agents/skills/go/scripts/discover-dependents.mjs --upstream <owner/repo> --json
 ```
 
 2. **Automatic Exclusions & Adaptive Default Branch**:

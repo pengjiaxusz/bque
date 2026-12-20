@@ -87,7 +87,7 @@ After the final creative/analytical hat completes:
 2. **Close the Meeting Issue**:
    - Run `gh issue close <N> --reason completed`.
    - If the repo uses `gh-issue-ops.mjs`, update native Status to `Done` (`node .agents/skills/setup-matt-pocock-skills/scripts/gh-issue-ops.mjs set-status --issue <N> --status Done`).
-3. Return the distilled verdict and the meeting Issue URL to the caller (or upstream `autopilot` / `to-spec` workflow).
+3. Return the distilled verdict and the meeting Issue URL to the caller (or upstream `go` / `to-spec` workflow).
 
 ## Progressive Reference
 
