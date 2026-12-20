@@ -1,4 +1,4 @@
-# Decision & Evidence Protocol (Autopilot Reference)
+# Decision & Evidence Protocol (Go Reference)
 
 ## 1. Evidence-First Mandate (No Research, No Opinion)
 
@@ -60,7 +60,7 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
 
 ## 5. Safety Guardrails & Anti-Early-Stop Discipline (Zero `HUMAN` Sentinel)
 
-`autopilot` must resolve engineering, QA, retry, and `S3` tradeoffs autonomously without stopping for routine human approval:
+`go` must resolve engineering, QA, retry, and `S3` tradeoffs autonomously without stopping for routine human approval:
 1. **Irreversible Persistent/Database Data Risk & Missing External Credentials/Billing**: Never execute unverified destructive production database drops or unauthorized external billing actions; isolate that single sub-item, continue merging all safe items, and record the exact prerequisite in the checkpoint.
 2. **`S3` Aesthetic & Design Decisions**: Do **not** stop for human taste calls—settle autonomously from existing design tokens, ADRs, and accessibility/UX evidence.
 3. **Convergence Retries**: If a subagent stalls on the same failure, trigger a fresh-context `handoff` with a new strategy rather than giving up; if step headroom is low, externalize the checkpoint and emit `【auto-resume: <step_fingerprint>】`.

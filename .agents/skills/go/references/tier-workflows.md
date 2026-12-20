@@ -1,8 +1,8 @@
-# Tier Workflows & Visual Delivery Details (Autopilot Reference)
+# Tier Workflows & Visual Delivery Details (Go Reference)
 
 ## 1. Tier C: Wayfinder Non-Stop Relay Protocol
 
-When entering **Tier C** (high fog / major architectural uncertainty), `autopilot` overrides all **4 manual stop points** in `wayfinder` ("Plan, don't do", "Stop after charting", "Never resolve more than one ticket per session", and `grilling`/`prototype` HITL pauses):
+When entering **Tier C** (high fog / major architectural uncertainty), `go` overrides all **4 manual stop points** in `wayfinder` ("Plan, don't do", "Stop after charting", "Never resolve more than one ticket per session", and `grilling`/`prototype` HITL pauses):
 
 1. Dispatch a fresh-context **Planner subagent** (passing `wayfinder/SKILL.md` path + context pointers; Planner self-reads the skill and runs a Reverse Check-in with Commander before publishing) to chart the `wayfinder:map` issue and initial child tickets, then immediately **continue without stopping** in a continuous frontier loop until every fog item in `Not yet specified` graduates and all child tickets close:
    - **`wayfinder:research`** → Concurrent **Researcher subagents** (bundled into 2–3 module batches) writing cited findings to throwaway `research/<name>` notes/branches.
@@ -14,7 +14,7 @@ When entering **Tier C** (high fog / major architectural uncertainty), `autopilo
 
 ## 2. Tier Q: Sharded QA Sweep, Single Draft Spec & Post-Merge Finalization
 
-When entering **Tier Q** (`/autopilot /qa-accept` or `/qa-accept --auto`):
+When entering **Tier Q** (`/go /qa-accept` or `/qa-accept --auto`):
 
 1. Follow `qa-accept`'s 5-stage orchestration skeleton and Physical GPU Machine zero-damage safety redlines (isolated worktree, shared `CARGO_TARGET_DIR` + `bque`, no `sccache` on Windows shared target, Physical GPU Machine vs Cloud Desktop Live DevBox Lavapipe auto-routing).
 2. Partition verification into **3–5 serial QA batches** dispatched to bounded **QA Shard Subagents** so the main context stays ultra-thin.
