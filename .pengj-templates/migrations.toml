@@ -34,9 +34,9 @@ name = "unbound-updater"
 repo = "unbound-ui/unbound-updater"
 kind = "cargo-git"
 manifest_path = "Cargo.toml"
-last_migrated_ref = "9ff03f3764eb23ba78d2df0599b43a9261ebcfe8"
+last_migrated_ref = "5d4e3f7ccefb7f1b9bcbb88d5552126d0fa6c550"
 applied_ids = [
   "2026-12-13-external-updater-atomic-tx-and-receipt-sync",
   "2026-12-15-three-crate-workspace-and-ui-bridge-split",
-]
+, "2026-12-18-asset-verified-preview-channel", "2026-12-20-download-concurrency-profile", "2026-12-21-resilient-discovery-and-fail-closed", "2026-12-21-verified-manifest-cache-fast-resume", "2026-12-21-windows-elevated-relaunch"]
 dismissed_ids = []

@@ -12,7 +12,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 chrono = { version = "0.4", features = ["serde"] }
 anyhow = "1.0"
-unbound-updater-core = { git = "https://github.com/unbound-ui/unbound-updater.git", rev = "9ff03f3764eb23ba78d2df0599b43a9261ebcfe8" }
+unbound-updater-core = { git = "https://github.com/unbound-ui/unbound-updater.git", rev = "5d4e3f7ccefb7f1b9bcbb88d5552126d0fa6c550" }
 
 [target.'cfg(unix)'.dependencies]
 ctrlc = "3.4"
