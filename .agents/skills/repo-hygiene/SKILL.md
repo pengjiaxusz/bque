@@ -27,7 +27,7 @@ Built-in script filters (never override manually unless asked):
 
 ## Step 2: Act by Priority Bucket
 
-| Bucket | Meaning | Default Mode (Standalone) | Autopilot Mode (with `/go` or explicit auto-fix) |
+| Bucket | Meaning | Default Mode (Standalone) | /go Mode (with `/go` or explicit auto-fix) |
 | :--- | :--- | :--- | :--- |
 | **P0: `ci:main-red`** | Default branch failed Scheduled Full Sweep (always urgent, ignores 12h threshold) | Surface immediately with suspect commit range & run URL; propose fix or invoke `/go` | Immediately invoke `/go` to diagnose, fix, verify via remote CI, merge to default branch, and close `ci:main-red` |
 | **P1: Auto-Clean** | Stale >=12h branches already merged (`ahead=0`) or PR closed/merged; open issues whose linked PR is already merged | Delete merged/closed remote branches and close verified-done issues after a quick sanity check, or list for 1-click confirmation | Clean up deterministically (delete merged remote branches, verify & close forgotten issues with merged PR references) |
