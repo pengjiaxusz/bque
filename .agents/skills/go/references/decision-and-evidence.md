@@ -3,7 +3,7 @@
 ## 1. Evidence-First Mandate (No Research, No Opinion)
 
 Never rely on intuition, memory, or "it probably works" for any engineering judgment:
-- **Codebase facts**: Verify actual call sites, types, configs, and CI workflows by reading the files before proposing changes.
+- **Codebase facts**: Verify actual call sites, types, configs, and CI workflows via fresh read-only **`Scout / Researcher` subagents** (parallelized by module/dimension; Commander never reads source files directly).
 - **External facts**: Consult primary documentation, specs, or upstream source code via a fresh **Researcher subagent** (following `research` conventions).
 - **Comparative tradeoffs**: Whenever ≥2 viable designs compete on performance, memory footprint, compile time, API ergonomics, or edge-case behavior, **do not pick by gut feel**—run an executable prototype or benchmark first.
 
@@ -41,7 +41,7 @@ Never rely on intuition, memory, or "it probably works" for any engineering judg
 - **Direct Fixing of Discovered Pre-Existing & Non-Target Issues (Never Report-Only)**:
   - **Hard Mandate**: Any pre-existing defect, baseline test failure, toolchain/IPC blocker, or upstream/subrepo issue uncovered during investigation, testing, review, or inspection **must be root-caused, fixed, verified green, and merged into its default branch**.
   - **Zero Excuses for Skipping**: It is strictly forbidden to report a discovered problem without fixing it under excuses such as *"pre-existing on `main`"*, *"unrelated to this change"*, or *"deferred to a follow-up ticket"*.
-  1. **Simple / Local Issues**: Fix them directly in-flight (in the current branch or a clean companion commit) and verify green rather than deferring to backlog.
+  1. **Simple / Local Issues**: The **active executing subagent (`Implementer` / `Fixer`)**—or a freshly dispatched `Fixer`—fixes them directly in-flight (in the current branch or a clean companion commit) and verifies green rather than deferring to backlog (Commander NEVER edits files directly).
   2. **Complex, Multi-Slice, or Upstream/Subrepo Issues**: Fold into the active Spec (or dispatch `Planner` to open a compliant upstream Spec + Ticket via `to-spec` → `to-tickets`, verified via `gh-issue-ops.mjs verify-issue` / `verify-spec`) and dispatch a fresh bounded subagent to root-cause, fix, verify green, merge into the default branch, and close as `Done`. When the root cause lives in an upstream/subrepo, follow strict one-way isolation (fix and merge the upstream repo without leaking downstream context, then sync the parent repo pointer).
   3. **Commander-Owned Follow-up Suggestions & Autonomous ADR Re-Evaluation (3-Way Triage)**: Any follow-up suggestion or non-defect improvement is **Commander-owned by default, NOT a human-facing TODO**. Never dump routine improvements into Phase 4 and emit `【auto-finished】`. Dispatch a fresh-context **Evaluator subagent** to triage every candidate into one of three buckets:
      - **Adopt & Execute Now (Before `【auto-finished】`)**: Valuable improvements of normal/moderate scale that do not overturn core product identity—implement, verify green, and merge into the default branch. If a candidate conflicts with an existing **ADR**, the Evaluator subagent autonomously assesses whether that ADR is outdated or worth superseding/amending (human involvement is **not** required for routine architectural ADR evolution); if warranted, supersede/update the ADR alongside the code change.
