@@ -30,7 +30,7 @@ Finding _facts_ is your job, never the user's. When a frontier question needs a 
 
 The session is done when the frontier is empty: every branch of the design tree visited, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
 
-## Autopilot Adversarial Dual-Agent Mode (Griller Subagent ↔ Commander)
+## /go Adversarial Dual-Agent Mode (Griller Subagent ↔ Commander)
 
 All interactive human-interview rules above remain unchanged for manual `/grill-me` invocations. When spawned as a fresh-context **Griller Subagent** under **`go`**:
 1. **Anti-Step-Bloat Batched Rounds (Never Ask One-by-One, Max 2–3 Rounds)**: Griller is **strictly forbidden** from asking single questions one at a time. Adopt a strict Staff Engineer posture, verify codebase facts directly first, and bundle **3–5 core unresolved branch questions** per round using the `❓ Q1 / ➡️` format—each carrying code evidence and a concrete recommended option. Commander MUST **never** drop into reading large source files to answer Grill; reply decisively via `send_message` using global context, closed Research/Prototype evidence, and ADR/GLOSSARY constraints, forcing convergence within at most **2–3 rounds**.
