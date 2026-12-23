@@ -45,7 +45,8 @@ Choose the smallest tier that matches the blast radius:
   - Built-in lightweight floating bar to switch **Variants**, **4 Stress States**, **Light / Dark Theme**, and **Target Viewport Presets** (desktop + narrow/compact).
 
 ### Stage 2 — Interactive UX Critic (Fresh Context Every Round)
-- **Execution**: Launch the HTML prototype in a headless browser (e.g., Playwright). Execute both core positive tasks AND **adversarial lifecycle checks** (create -> edit -> toggle -> delete -> cancel/`Esc` rollback -> undo -> empty/duplicate input) across **all 4 stress states**, **light/dark themes**, and **desktop + narrow viewports**. Capture before/after screenshots, record actual click step counts, and check overflow/clipping.
+- **Execution**: Launch the HTML prototype in a headless browser (e.g., Playwright). Execute both core positive tasks AND **adversarial lifecycle checks** (create -> edit -> toggle -> delete -> cancel/`Esc` rollback -> undo -> empty/duplicate input) across **all 4 stress states**, **light/dark themes**, and **desktop + narrow viewports**. Capture before/after screenshots, record actual click step counts, and check overflow/clipping (assert nav/header child bounding boxes and visibility inside `overflow: hidden` flex bars—never rely solely on root `scrollWidth <= clientWidth`).
+- **Complete Multi-Variant Preview Parity**: In the `prototype` Issue, prefer publishing a clickable live interactive HTML preview (see **Section 4.5 — Public Preview Publishing**) so reviewers can switch Variants A/B/C, 4 stress states, themes, and viewports directly, AND attach side-by-side screenshots of **every evaluated variant (Variant A, B, C)** captured under the **exact same viewport, theme, and stress state**. **Hard Prohibition**: Never attach multiple state shots of only the winning variant (e.g., Variant A expanded/collapsed) while omitting Variant B/C screenshots, which makes structural tradeoffs unreadable to human reviewers.
 - **Evaluation**: Score against the **6-dimension rubric** (Visual Hierarchy, Density/Spacing, Alignment/Consistency, Visual Restraint, Task Flow Efficiency, and **Behavioral Integrity & Ergonomics**; 1–5 each) using `ui-design` L0 (`09-behavior-and-interaction.md`, `13-audit-rubric.md`, `14-antipatterns.md`). Behavioral defects (insert-only traps, dead ends, unconfirmed destructive wipes, silent edit discard, dishonest controls) are **S0/S1 blockers**.
 - **Mandatory Critique Quota**: Even when recommending approval, MUST identify at least **2 weakest areas or edge risks** and explain why they are acceptable—prevents rubber-stamping.
 - **Convergence & Circuit Breaker**:
@@ -59,7 +60,10 @@ Choose the smallest tier that matches the blast radius:
   - `🟡 Framework-Styled Adaptation`: Preserves 100% of layout topology, IA, and interaction flow, while visual skin converges to native framework chrome/tokens. **Document expected visual deltas explicitly** before coding so delivery never feels like a surprise.
   - `🔴 Beyond Framework / Custom Required`: The HTML prototype achieved a noticeably better widget or visual treatment that standard framework widgets cannot express.
     - **Interactive Chat Mode**: Pause and ask the human to choose: (1) accept standard-widget fallback, (2) upstream the new widget/style into the UI framework first, or (3) authorize scoped local custom styling.
-    - **Autonomous `/go` Mode (Non-Blocking)**: **NEVER pause or block the pipeline.** Strictly fall back to existing standard framework widgets (**zero unauthorized custom styling**), continue shipping, and open an async **`ui-gap`** (`ready-for-human`) GitHub Issue containing side-by-side screenshots (HTML ideal vs. standard-widget fallback), exact missing framework capability, and estimated upstream vs. local effort for human post-review in Phase 4.
+    - **Autonomous `/go` Mode (Non-Blocking)**: **NEVER pause or block the pipeline.** Strictly fall back to existing standard framework widgets (**zero unauthorized custom styling**), continue shipping, and open an async **`ui-gap`** (`ready-for-human`) GitHub Issue for human post-review in Phase 4. **Visual Evidence Gate (Zero Missing / Fake Comparisons)**:
+      1. **Every single `🔴` gap MUST have dedicated, focused visual proof**—never leave any gap item screenshot-free or pad with unrelated general-page screenshots.
+      2. **True paired comparison only**: Never paste two states of the same variant (e.g., Variant A open vs. closed) as a "comparison". Each gap MUST pair **(a) Ideal Prototype evidence** (prefer a clickable live interactive HTML preview link via Section 4.5 showing all relevant options/tiers such as 3 density levels or Variant A/B/C, plus focused prototype shot(s)) with **(b) Real-App Fallback shot** (same page, viewport, and theme showing what shipped today), led by **1–2 plain-language sentences** explaining the visible user-facing difference before any framework API details.
+      3. **Stage 5 Mandatory Backfill**: Either open the `ui-gap` Issue once Stage 5 captures real-app fallback shots, or if pre-opened in Stage 3, Stage 5 `Parity QA` MUST backfill every missing real-app fallback shot before closing Stage 5 (zero lingering "screenshots TBD" placeholders).
 
 ### Stage 4 — Implementer
 - **Inputs**: `UI-Intent Spec` + Engineering Contract Anchors + Approved Prototype (screenshots + structure) + Feasibility Mapping Ledger + matched `ui-design` & framework design skill.
@@ -70,6 +74,7 @@ Choose the smallest tier that matches the blast radius:
 - **Dual Comparison**:
   1. **Prototype Parity**: Verify layout topology, IA, density profile, and task flow match the approved HTML prototype (allow minor native font/chrome differences; reject layout collapse, missing affordances, or unrecorded downgrades).
   2. **Governance, Usability & Real Behavioral Loops**: Verify adherence to the Feasibility Mapping Ledger (zero unauthorized custom styling), zero layout shift, and real end-to-end behavioral persistence (create, edit, toggle, delete, cancel/`Esc`, undo actually work against real state—no dummy buttons).
+  3. **`ui-gap` Visual Closure**: If any async `ui-gap` Issue exists, verify every listed `🔴` gap has complete, paired Ideal vs. Real-App Fallback screenshots (same viewport/theme, zero unpictured items or "TBD" placeholders) before signing off Stage 5.
 - **Convergence & Circuit Breaker**: Loop `Parity QA (fresh) -> Fixer` up to a hard cap of **3 rounds** (2 for Tier M). If unresolved at cap, escalate root cause in an Issue rather than looping indefinitely.
 
 ## 4. Linked Multi-Issue Traceability Graph
@@ -81,6 +86,22 @@ Keep stages cleanly separated instead of dumping everything into one giant Issue
 - **Child 3 — `impl` (1..N)**: Vertical implementation tickets referencing Child 1 & Child 2 as acceptance baseline.
 - **Child 4 — `qa-parity`**: Side-by-side HTML prototype vs. real-app screenshots, interactive QA log, and fix rounds.
 - **Optional Async `ui-gap` Issue(s)**: Created for unapproved `🔴` gaps in `/go` mode (`ready-for-human`), linked from Parent Spec and surfaced in Phase 4 summary.
+
+## 4.5 Public Interactive Preview Publishing (`pengjiaxusz/static-previews`)
+
+When sharing interactive HTML prototypes or visual comparison pages in GitHub Issues (since GitHub blocks inline HTML rendering in issue attachments), publish a live clickable preview to the public GitHub Pages bucket **`pengjiaxusz/static-previews`**:
+
+- **Strict Source-vs-Export Isolation (Mandatory)**:
+  - **Local / Private-Repo Prototype Drafts (Unsanitized)**: Prototypes kept locally or on a private repo's throwaway `prototype/<slug>` branch MUST keep real domain copy, fields, and terminology so developers can review business semantics accurately. **Never** sanitize internal/private drafts.
+  - **Public Export Copy (Sanitization Mandatory for Private Repos)**: Sanitization applies **strictly and exclusively** to the exported copy pushed from a **private** repo to `pengjiaxusz/static-previews`. Before pushing the exported copy:
+    1. Replace all real project, product, and organization names, file paths, API/symbol names, issue numbers, and real business data/logs with generic or meaningless placeholders (e.g., `App Shell`, `Panel A`, `Section 1`, `Item 01`, `Sample Metric 42.0 ms`, `Lorem ipsum`).
+    2. Set a neutral `<title>UI Preview</title>` and strip internal comments.
+    3. Only include screenshots in the public bucket if captured from a sanitized dummy-data fixture with window titles/paths cropped or masked; otherwise keep unsanitized real-app screenshots strictly inside the private repo's `user-attachments` and link only the sanitized HTML preview publicly.
+  - **Public Repos**: Repositories that are already public (e.g., `unbound-ui`) do not require placeholder sanitization when publishing previews.
+- **Anonymous Path, Fast Upload & 30-Day Lifecycle**:
+  - Publish strictly to `main` (never create project-named branches) under an anonymous path: `p/<YYYYMMDD>-<12-hex>/index.html` -> live URL `https://pengjiaxusz.github.io/static-previews/p/<YYYYMMDD>-<12-hex>/index.html`.
+  - Use an anonymous commit message: `chore: publish <YYYYMMDD>-<12-hex>` (zero project or issue identifiers).
+  - Always upload via GitHub Contents API or `git clone --depth=1` (never full clone). Directories older than **30 days** are pruned weekly and history is compacted to a single orphan commit (add an empty `.keep` file inside the directory only if long-term retention is explicitly needed).
 
 ## 5. Self-Iteration Hook (`ui-skill-evolver`)
 

@@ -52,7 +52,12 @@ Reusable, framework-agnostic templates for `ui-refactor` stages. Keep every arti
 - 4 Stress States verified: Empty / Normal / Dense / Loading-Error
 - Task Step Counts: Flow 1 = X steps, Flow 2 = Y steps
 - Adversarial Lifecycle Check: Create -> Edit -> Toggle -> Delete -> Cancel/`Esc` -> Undo -> Empty/Duplicate input = PASS/FAIL
-- Screenshots attached: <file paths or user-attachments URLs>
+- Overflow & Nav Clipping Check: Root `scrollWidth <= clientWidth` + nav/header child bounding boxes & visibility (catches `overflow: hidden` silent truncation) = PASS/FAIL
+- Live interactive preview (recommended via `pengjiaxusz/static-previews` — sanitized export copy for private repos; keeps local/private draft unsanitized): `<https://pengjiaxusz.github.io/static-previews/p/YYYYMMDD-xxxxxxxxxxxx/index.html or N/A>`
+- Screenshots attached (all evaluated variants A/B/C under the same viewport, theme, and stress state—never only the winner):
+  - Variant A: `<file path or user-attachments URL>`
+  - Variant B: `<file path or user-attachments URL>`
+  - Variant C (if applicable): `<file path or user-attachments URL>`
 
 ## 6-Dimension Rubric (1–5; pass requires >= 4 on all & 0 S0/S1)
 | Dimension | Variant A | Variant B | Variant C | Notes |
@@ -89,17 +94,21 @@ Reusable, framework-agnostic templates for `ui-refactor` stages. Keep every arti
 
 ## 4. Async `ui-gap` Issue Template (Non-Blocking `/go` Mode)
 
+> **Hard Check before opening / closing Stage 5**: Every `🔴` gap item MUST have its own paired screenshots (Ideal Prototype vs. Real-App Fallback under the same page/viewport/theme; include all compared variants/tiers if multi-option). Zero unpictured items, zero same-variant-only fake comparisons, and zero unresolved "screenshots TBD" placeholders.
+
 ```markdown
 ## Summary
-During automated UI refactoring of `<surface>` (parent Spec `#<N>`), the approved HTML prototype included a visual/widget capability beyond the current UI framework's standard widgets. Per non-blocking `/go` rules, implementation safely fell back to standard widgets (zero unauthorized custom styling) and logged this gap for your review.
+During automated UI refactoring of `<surface>` (parent Spec `#<N>`), the approved HTML prototype included `<K>` visual/widget capability gap(s) beyond the current UI framework's standard widgets. Per non-blocking `/go` rules, implementation safely fell back to standard widgets (zero unauthorized custom styling) and logged this decision sheet for your review.
 
-## Side-by-Side Comparison
-- **HTML Prototype (Ideal)**: <attached WebP>
-- **Current Fallback (Shipped Standard Widgets)**: <attached WebP>
-
-## Missing Framework Capability
-- What the prototype does better: ...
-- Why standard widgets cannot express it today: ...
+## Gap `<#1>`: <Plain-Language Title>
+- **Plain-Language Delta (User View)**: <1–2 plain sentences explaining what looks or feels different to the user between the ideal design and the shipped fallback—no raw API jargon here.>
+- **Live Interactive Preview (Recommended)**: `<https://pengjiaxusz.github.io/static-previews/p/YYYYMMDD-xxxxxxxxxxxx/index.html>` *(sanitized export copy if private repo; allows toggling all compared variants/tiers directly)*
+- **Visual Comparison (Same Page / Viewport / Theme)**:
+  | State / Option | Screenshot | What to Look At |
+  | :--- | :--- | :--- |
+  | **Ideal Prototype** (add rows for Variant B/C or each tier if multi-option) | `<attached WebP>` | `<exact visual/behavioral cue>` |
+  | **Shipped Fallback (Current Standard Widgets)** | `<attached WebP>` | `<how it looks/behaves today>` |
+- **Missing Framework Capability & Effort**: <concise technical gap + upstream vs. local effort estimate>
 
 ## Suggested Next Actions (Close if fallback is good enough)
 - [ ] **Option A (Recommended if reusable)**: Add/upgrade standard widget in upstream UI framework (`<framework-repo>`), then adopt here.
