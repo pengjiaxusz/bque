@@ -35,7 +35,7 @@ Before touching any upstream repository, check eligibility:
 
 ### Step 1 — Abstract Phenomenon to First Principles
 - **Hard Prohibition**: NEVER record project-specific, page-specific, or one-off fixes (e.g., *"don't put page X's button on the bottom right"*).
-- Ask *"Why did this feel ugly, noisy, or hard to use?"* and express the invariant at the first-principles level (e.g., *"Primary actions must sit adjacent to the object they act upon; limit each surface to at most one primary accent CTA"*).
+- Ask *"Why did this look wrong or behave awkwardly?"* covering both **Appearance** and **Behavior** (e.g., CRUD symmetry, reversibility, friction calibration), and express the invariant at the first-principles level—anchoring to established canonical principles (Norman, Cooper, Nielsen, Fogg, *Refactoring UI*) where applicable instead of inventing verbose ad-hoc prose.
 
 ### Step 2 — Route Strictly to the Upstream Single Source of Truth
 NEVER edit downstream `.agents/skills/` directly (they are managed template/subrepo projections and will be overwritten). Route by ownership:
