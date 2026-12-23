@@ -102,6 +102,17 @@ Bad:
 Help with documents.
 ```
 
+## Canonical Knowledge Anchoring (High Leverage, Low Tokens)
+
+When authoring a skill in an established engineering, design, or domain discipline, **proactively identify and cite 2–5 canonical books, seminal papers, frameworks, or recognized authorities** near the top of `SKILL.md` (alongside the 3–6 words naming what mental model each anchors).
+
+- **Why it works**: Frontier LLMs already carry deep parametric knowledge of canonical literature. Naming the authoritative source activates the right domain inertia and instincts immediately at tiny token cost, keeping the skill lean and focused on concrete, enforceable rules instead of rewriting textbooks.
+- **Examples**:
+  - **Clean Code / Architecture**: *Clean Code* (Robert C. Martin / Uncle Bob), *A Philosophy of Software Design* (John Ousterhout), *Domain-Driven Design* (Eric Evans).
+  - **Testing / TDD**: *Test-Driven Development: By Example* (Kent Beck), *Working Effectively with Legacy Code* (Michael Feathers).
+  - **UI Appearance & Behavior**: *Refactoring UI* (Wathan & Schoger), *The Design of Everyday Things* (Don Norman), *About Face* (Alan Cooper), Fogg Behavior Model (BJ Fogg), Jakob Nielsen's 10 Usability Heuristics.
+- **Guardrail**: Cite only genuinely canonical, widely recognized works that directly match the skill's domain—never pad with obscure or decorative references.
+
 ## When to Add Scripts
 
 Add utility scripts when:
@@ -130,6 +141,7 @@ After drafting, verify:
 - [ ] `SKILL.md` is under ~100 lines (or split)
 - [ ] No time-sensitive information
 - [ ] Consistent terminology
+- [ ] Canonical books / frameworks / authorities anchored where applicable (activates domain inertia without bloating prose)
 - [ ] Concrete examples included
 - [ ] References are at most one level deep
 - [ ] Bilingual requirements met (see below)

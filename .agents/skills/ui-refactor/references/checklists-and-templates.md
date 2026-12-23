@@ -22,6 +22,11 @@ Reusable, framework-agnostic templates for `ui-refactor` stages. Keep every arti
 - Primary entity: <fields, priority tier: primary / secondary / detail-on-demand>
 - Actions & prominence: <at most 1 primary CTA per view; list secondary/destructive actions>
 
+## 3.5 Entity Lifecycle & Behavior Audit Matrix (`ui-design` L0 `§9.1`–`§9.6`)
+| Entity | Create | Read | Edit | Delete | Toggle | Undo / Cancel | Behavior Gaps Found (No Explicit Immutability Comment) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| `<Entity>` | Y/N | Y/N | Y/N | Y/N | Y/N | Y/N | `None` or `Behavior Gap: <missing action -> fix in this run>` |
+
 ## 4. 4-State Stress Dataset
 - **Empty**: <zero-item scenario + recommended onboarding CTA>
 - **Normal**: <typical 5–10 realistic items with varied lengths>
@@ -46,9 +51,10 @@ Reusable, framework-agnostic templates for `ui-refactor` stages. Keep every arti
 - Viewports & Themes: Desktop + Narrow (<920px), Light + Dark
 - 4 Stress States verified: Empty / Normal / Dense / Loading-Error
 - Task Step Counts: Flow 1 = X steps, Flow 2 = Y steps
+- Adversarial Lifecycle Check: Create -> Edit -> Toggle -> Delete -> Cancel/`Esc` -> Undo -> Empty/Duplicate input = PASS/FAIL
 - Screenshots attached: <file paths or user-attachments URLs>
 
-## 5-Dimension Rubric (1–5; pass requires >= 4 on all & 0 S0/S1)
+## 6-Dimension Rubric (1–5; pass requires >= 4 on all & 0 S0/S1)
 | Dimension | Variant A | Variant B | Variant C | Notes |
 | :--- | :---: | :---: | :---: | :--- |
 | Visual Hierarchy | /5 | /5 | /5 | |
@@ -56,6 +62,7 @@ Reusable, framework-agnostic templates for `ui-refactor` stages. Keep every arti
 | Alignment & Consistency | /5 | /5 | /5 | |
 | Visual Restraint (Low Noise) | /5 | /5 | /5 | |
 | Task Flow Efficiency | /5 | /5 | /5 | |
+| Behavioral Integrity & Ergonomics (`§9.1`–`§9.6`) | /5 | /5 | /5 | |
 
 ## S0/S1 Blockers (Must be 0 to pass)
 - None / <exact defect + viewport/state + screenshot pointer>

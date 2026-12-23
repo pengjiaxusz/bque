@@ -13,10 +13,11 @@ A framework-agnostic orchestration workflow for fixing ugly, cramped, or poorly 
 ## 1. Core Principles
 
 1. **Zero Legacy Contamination (Information Firewall)**: Only the Stage 0 `Intent Extractor` may read legacy UI layout code. Every downstream design agent (`Prototyper`, `UX Critic`) is physically isolated from legacy view files so it cannot anchor onto bad layouts.
-2. **Disposable Fresh-Context Subagents**: The orchestrator stays ultra-thin (pointer dispatch only). Every stage—and every Critique or QA iteration—runs in a **fresh context window** and retires immediately after externalizing its artifacts and returning a `<= 15`-line receipt.
+2. **Strict Commander Isolation & Disposable Subagents**: The main orchestrator **NEVER executes design, coding, auditing, or backend fixes itself**—it exclusively dispatches subagents, tracks receipts/status, and routes next steps to protect its context window. Every stage—and every Critique or QA iteration—runs in a **fresh context window** and retires immediately after externalizing its artifacts and returning a `<= 15`-line receipt.
 3. **No Dual CSS Maintenance**: Do **not** hand-maintain a mirrored HTML component library for the target UI framework. Let HTML prototypes explore layout, information architecture (IA), hierarchy, and interaction flow freely (optionally consuming an auto-exported design-tokens CSS variable sheet if the project provides one), and enforce framework alignment through the Stage 3 `Feasibility Mapper` gate.
 4. **Zero Unauthorized Custom Styling**: Implementers MUST NOT bypass standard UI framework widgets with ad-hoc low-level custom drawing/styling unless explicitly approved via a `🔴` decision.
-5. **Interactive Verification Over Code Reading**: Both HTML prototypes and real builds MUST be visually inspected and interactively exercised (clicks, state transitions, narrow viewports, light/dark themes, stress states)—never judged from source code alone.
+5. **Appearance + Behavior Dual Pillar (Canonical Anchors)**: UI quality requires both **Appearance** (*Refactoring UI*, Bringhurst, Müller-Brockmann, Tufte) and **Behavior** (*The Design of Everyday Things* by Don Norman, *About Face* by Alan Cooper, Fogg Behavior Model / *Tiny Habits*, *Don't Make Me Think*, Jakob Nielsen's 10 Usability Heuristics). Both HTML prototypes and real builds MUST be visually inspected and interactively exercised across positive AND adversarial lifecycle flows—never judged from source code alone.
+6. **Scope-Driven Resolution of Behavioral & Underlying Gaps (Unified Rule)**: Whenever an irrational behavioral defect is discovered (e.g., users can insert/disable an item but cannot delete it) and the codebase has **no explicit design comment or spec** justifying that restriction, treat it as a real design bug and **fix it end-to-end in the same run** (never punt to the user or defer). Task splitting is driven strictly by **task size / blast radius**, never by task category (UI vs. backend): small scope -> fix directly inside the Implementer subagent with no extra Issue; large scope -> split child Issue(s) and dispatch fresh subagent(s) to finish them all within the same run.
 
 ## 2. Three-Tier Adaptive Sizing
 
@@ -30,10 +31,10 @@ Choose the smallest tier that matches the blast radius:
 
 ## 3. Six-Stage Clean-Room Pipeline
 
-### Stage 0 — Intent Extractor (Read-Only Legacy; Retires Immediately)
+### Stage 0 — Intent Extractor & Behavioral Auditor (Read-Only Legacy; Retires Immediately)
 - **Context**: The **only** subagent permitted to read legacy UI code.
 - **Outputs** (saved to the `intent` child Issue or external artifact dir; templates in `references/checklists-and-templates.md`):
-  1. **`UI-Intent Spec` (Pure Behavior & IA Contract)**: User goals, task flows, high- vs. low-frequency action hierarchy, data entities, and state transitions. **Hard Prohibition**: MUST NOT describe legacy layout geometry, old tab/sidebar splits, or legacy view filenames.
+  1. **`UI-Intent Spec` (Pure Behavior, IA & Behavioral Audit Contract)**: User goals, task flows, high- vs. low-frequency action hierarchy, data entities, state transitions, AND an **Entity Lifecycle & Behavior Audit Matrix** (Create / Read / Update / Delete / Toggle / Undo / Reset per `ui-design` L0 `09-behavior-and-interaction.md`). Actively flag missing or awkward behaviors (`Behavior Gap`, e.g., insert-without-delete with no intentional immutability comment) as mandatory fixes in the spec—never passively transcribe broken legacy behavior. **Hard Prohibition**: MUST NOT describe legacy layout geometry, old tab/sidebar splits, or legacy view filenames.
   2. **4-State Stress Dataset**: Concrete realistic payloads for **(1) Empty**, **(2) Normal**, **(3) Dense / Long-Text Overflow**, and **(4) Loading / Error** states (defeats "beautified mock data" prototypes).
   3. **Engineering Contract Anchors (Isolated from Prototyper)**: Command/API bindings, automation/accessibility IDs, keyboard shortcuts, and i18n keys that implementation must preserve so refactoring UI does not break automation or test suites.
 
@@ -44,11 +45,11 @@ Choose the smallest tier that matches the blast radius:
   - Built-in lightweight floating bar to switch **Variants**, **4 Stress States**, **Light / Dark Theme**, and **Target Viewport Presets** (desktop + narrow/compact).
 
 ### Stage 2 — Interactive UX Critic (Fresh Context Every Round)
-- **Execution**: Launch the HTML prototype in a headless browser (e.g., Playwright). Actually execute the core user tasks from `UI-Intent Spec` across **all 4 stress states**, **light/dark themes**, and **desktop + narrow viewports**. Capture before/after screenshots, record actual click step counts, and check overflow/clipping.
-- **Evaluation**: Score against the 5-dimension rubric (Hierarchy, Density/Spacing, Alignment/Consistency, Visual Restraint, Task Flow Efficiency; 1–5 each) using `ui-design` L0 (`13-audit-rubric.md`, `14-antipatterns.md`).
+- **Execution**: Launch the HTML prototype in a headless browser (e.g., Playwright). Execute both core positive tasks AND **adversarial lifecycle checks** (create -> edit -> toggle -> delete -> cancel/`Esc` rollback -> undo -> empty/duplicate input) across **all 4 stress states**, **light/dark themes**, and **desktop + narrow viewports**. Capture before/after screenshots, record actual click step counts, and check overflow/clipping.
+- **Evaluation**: Score against the **6-dimension rubric** (Visual Hierarchy, Density/Spacing, Alignment/Consistency, Visual Restraint, Task Flow Efficiency, and **Behavioral Integrity & Ergonomics**; 1–5 each) using `ui-design` L0 (`09-behavior-and-interaction.md`, `13-audit-rubric.md`, `14-antipatterns.md`). Behavioral defects (insert-only traps, dead ends, unconfirmed destructive wipes, silent edit discard, dishonest controls) are **S0/S1 blockers**.
 - **Mandatory Critique Quota**: Even when recommending approval, MUST identify at least **2 weakest areas or edge risks** and explain why they are acceptable—prevents rubber-stamping.
 - **Convergence & Circuit Breaker**:
-  - **Pass**: `0` S0/S1 usability/layout blockers + all 5 rubric dimensions `>= 4/5` + no new structural defects across consecutive rounds.
+  - **Pass**: `0` S0/S1 usability/behavioral/layout blockers + all **6** rubric dimensions `>= 4/5` + no new structural defects across consecutive rounds.
   - **Hard Cap**: Max **3 rounds** (2 for Tier M). If still divergent at cap: in interactive mode, present top-2 screenshots & tradeoffs to the human; in `/go` autonomous mode, pick the highest-scoring variant with zero S0/S1 blockers and record rejected tradeoffs in the `prototype` Issue.
 
 ### Stage 3 — Feasibility Mapper (Pre-Implementation Governance Gate)
@@ -68,7 +69,7 @@ Choose the smallest tier that matches the blast radius:
 - **Execution**: Run the real built application using the project's native automation/control harness (e.g., UI control CLI, Playwright, or `qa-accept` desktop runner). Exercise all core tasks and capture real screenshots across themes/viewports.
 - **Dual Comparison**:
   1. **Prototype Parity**: Verify layout topology, IA, density profile, and task flow match the approved HTML prototype (allow minor native font/chrome differences; reject layout collapse, missing affordances, or unrecorded downgrades).
-  2. **Governance & Usability**: Verify adherence to the Feasibility Mapping Ledger (zero unauthorized custom styling), zero layout shift, and clean interactive feel.
+  2. **Governance, Usability & Real Behavioral Loops**: Verify adherence to the Feasibility Mapping Ledger (zero unauthorized custom styling), zero layout shift, and real end-to-end behavioral persistence (create, edit, toggle, delete, cancel/`Esc`, undo actually work against real state—no dummy buttons).
 - **Convergence & Circuit Breaker**: Loop `Parity QA (fresh) -> Fixer` up to a hard cap of **3 rounds** (2 for Tier M). If unresolved at cap, escalate root cause in an Issue rather than looping indefinitely.
 
 ## 4. Linked Multi-Issue Traceability Graph
