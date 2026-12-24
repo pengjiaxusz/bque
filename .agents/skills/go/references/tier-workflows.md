@@ -4,13 +4,13 @@
 
 When entering **Tier C** (high fog / major architectural uncertainty), `go` overrides all **4 manual stop points** in `wayfinder` ("Plan, don't do", "Stop after charting", "Never resolve more than one ticket per session", and `grilling`/`prototype` HITL pauses):
 
-1. Dispatch a fresh-context **Planner subagent** (passing `wayfinder/SKILL.md` path + context pointers; Planner self-reads the skill and runs a Reverse Check-in with Commander before publishing) to chart the `wayfinder:map` issue and initial child tickets, then immediately **continue without stopping** in a continuous frontier loop until every fog item in `Not yet specified` graduates and all child tickets close:
+1. Dispatch a fresh-context **Planner subagent** (passing `wayfinder/SKILL.md` path + context pointers; Planner self-reads the skill and runs a Reverse Check-in with Commander before publishing) to chart the `wayfinder:map` issue (attaching a phase Milestone such as `M0: Architecture` via `gh-issue-ops.mjs ensure-milestone` for multi-phase initiatives) and initial child tickets, then immediately **continue without stopping** in a continuous frontier loop (`gh-issue-ops.mjs frontier --map <map>` or `--milestone "<title>"`) until every fog item in `Not yet specified` graduates and all child tickets close:
    - **`wayfinder:research`** → Concurrent **Researcher subagents** (bundled into 2–3 module batches) writing cited findings to throwaway `research/<name>` notes/branches.
    - **`wayfinder:prototype`** → **Prototyper subagent** building a throwaway spike/benchmark (routing heavy builds/benchmarks to Dagu or remote CI per `verify-routing`) and recording quantitative evidence.
    - **`wayfinder:grilling`** → **Adversarial Dual-Agent Grill (`Griller Subagent ↔ Commander`)** (never self-interview in one context).
    - **`wayfinder:task`** → **AFK Task subagent** executing the unblocking prerequisite and recording resulting facts (escalate only on hard circuit breakers).
 2. After each resolved ticket, post the resolution comment, close the ticket, append the one-line pointer to `Decisions so far`, graduate newly specifiable fog, and immediately dispatch the next frontier wave.
-3. Once fog is zero and all tickets are closed, seamlessly dispatch a fresh **Planner** into `to-spec` + `to-tickets` → `implement-spec` concurrent implementation and mandatory merge.
+3. Once fog is zero and all tickets are closed, close the phase Milestone (`gh-issue-ops.mjs close-milestone`) and seamlessly dispatch a fresh **Planner** into `to-spec` + `to-tickets` (assigning implementation wave Milestones such as `M1: Wave 1` when multi-wave) → `implement-spec` concurrent implementation and mandatory merge.
 
 ## 2. Tier Q: Sharded QA Sweep, Single Draft Spec & Post-Merge Finalization
 
