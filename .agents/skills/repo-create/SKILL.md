@@ -21,7 +21,7 @@ Before creating the repository, confirm any unspecified items (skip items the us
 | :--- | :--- | :--- |
 | **Owner / Org** | Ask or infer from context (personal account vs organization) | Organization (e.g. `unbound-ui`, `DuntingProject`, `ChahuProject`) or personal |
 | **Repository Name** | `kebab-case` lowercase slug | Any valid GitHub repo name |
-| **Visibility** | `public` for open-source libraries/tools; `private` for closed apps | `public` / `private` |
+| **Visibility** | `public` for open-source libraries/tools; `private` for closed apps | `public` / `private` (auto-adds `ci-worker` layer, registers in `<owner>/ci-worker` `TARGET_REPOS`, removes all local `.github/workflows/*.yml` while keeping `test-partitions.toml` & `ci-worker.toml`) |
 | **Tech Stack & Layers** | Pure Rust single-crate: `common,just,gate,ci,agent,rust,rust-ci,vscode` | Multi-crate: swap `rust` -> `rust-workspace`; private repo: add `ci-worker` |
 | **Rust Toolchain & Tests** | `nightly` + `edition = "2024"` + `cargo-nextest` (mandatory) | `stable` or pinned version if explicitly required |
 | **Language Conventions** | English code + Chinese comments + Chinese commits (`--skill-lang zh --commit-zh`) | Chinese programming (`--chinese`); Full English (`--skill-lang en --no-commit-zh`) |
@@ -55,6 +55,8 @@ Key flags:
 - `--output <parent-dir>`: Local parent directory where `<repo-name>` will be scaffolded (default: current directory).
 - `--templates-dir <dir>`: Explicit path to `pengj-templates/templates` when running from source.
 - `--cli <path>`: Explicit path to `pengj-templates-cli` binary.
+- `--no-ci-worker` / `--ci-worker-repo <owner/repo>` / `--keep-local-workflows` (alias `--keep-local-gate`): Control automatic `ci-worker` onboarding for private repos (by default `--visibility private` appends `ci-worker`, registers `<owner>/<name>` in `<owner>/ci-worker` variable `TARGET_REPOS`, and removes all local `.github/workflows/*.yml` to avoid private Actions minute burn).
+- `--register-ci-worker-only`: For existing private repositories (e.g. after running `pengj-templates-cli apply`), skip repo creation/scaffolding and directly register `<owner>/<name>` in `<owner>/ci-worker` variable `TARGET_REPOS`.
 - `--dry-run`: Preview every step and planned command without creating remote or local files.
 
 ## 3. Post-Creation Verification

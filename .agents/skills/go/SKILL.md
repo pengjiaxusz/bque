@@ -2,7 +2,6 @@
 name: go
 description: >-
   Fully autonomous end-to-end engineering orchestrator: give it a pain point, goal, or /qa-accept command and it handles evidence gathering, sharded QA sweeps (Tier Q), adversarial dual-agent Grill (Griller ↔ Go Commander), non-stop Wayfinder relay (Tier C), prototyping/benchmarking, architectural decisions, Planner-delegated to-spec/to-tickets with single-batch Reverse Check-in, parallel bounded-context subagent/Remote Worker implementation with self-read skills, step-budget compression, and bi-state checkpoint-resume sentinels, direct fixing of discovered pre-existing & non-target issues, review, CI verification, mandatory auto-merge to default branch, cascading updates across all accessible related repositories, and a plain-language, human-readable delivery summary.
-
 disable-model-invocation: true
 ---
 
@@ -113,4 +112,3 @@ Write for a human teammate checking back in—not an engineering audit log. The 
    - **No** routine pipeline housekeeping (*"independent reviewer VERDICT: APPROVE"*, *"Squash merged"*, *"verify-spec ok: true"*, *"warm machine released"*). Mention passing verification in at most one brief clause, and only elaborate when something **failed, degraded, or needs human action**.
 4. **Primary PR & Primary Issue Only**: List the merged primary PR and closed primary Issue (include a `text` code block with plain URLs; omit child tickets and intermediate branches).
 5. **Bi-State Sentinel Closure**: Verify all completion criteria and end with the single bare sentinel line (`【auto-finished】` or `【auto-resume: <step_fingerprint>】`).
-

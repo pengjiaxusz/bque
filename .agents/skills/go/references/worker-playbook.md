@@ -11,7 +11,7 @@
 
 - Before branching or coding, create every primary Issue via `gh-issue-ops.mjs create-issue` (or `create-ticket`, **never** raw `gh issue create`) with zero-network fail-fast preflight (`--sub-ticket` for child tickets, `--draft` only for unfinalized QA drafts).
 - Immediately verify with `verify-spec --spec <N>` or `verify-issue --issue <N> --expect-status "In progress"`, or normalize an existing bare issue in place (`## Original Idea` preserved, zero concrete source paths outside allowed fences/sections, managed label, `--assignee @me`, Status `In progress`).
-- Batch Spec + child ticket creation, native linking, status transitions (`In progress` / `In review` / `Done`), and `verify-spec` inside **one `set -e` aggregate script** (never serial `gh` calls).
+- Batch Spec + child ticket creation, native linking, status transitions (`In progress` / `In review` / `Done`), and `verify-spec` inside **one `set -e` aggregate script** (never serial `gh` calls). For multi-phase / multi-wave initiatives, use `ensure-milestone` + `--milestone` on the parent map/spec (sub-tickets auto-inherit on `create-issue --parent` / `link-sub-issue`) and query actionable tickets via `gh-issue-ops.mjs frontier --milestone "<title>"` (or `--spec <N>`).
 
 ## 3. `Implementer` / `Fixer` — Code-Only Parallel Slices & Pre-Push Rebase
 
@@ -44,5 +44,4 @@
 
 - Mark PR Ready for Review and merge into the dynamically detected default branch (linear `rebase`/`squash` preferred; batch multi-PR waves in one `set -e` script).
 - **Mandatory Post-Merge Verification**: Confirm `gh pr view <N> --json state,mergedAt -q '.state == "MERGED"'` (or REST `.merged == true`) **before** closing the primary Issue or setting Status `Done`.
-- Run `gh-issue-ops.mjs cleanup-merged-branches --pr <N>` and confirm `verify-issue --issue <N> --expect-status Done` (or `verify-spec --spec <N>`) passes.
-
+- Run `gh-issue-ops.mjs cleanup-merged-branches --pr <N>` and confirm `verify-issue --issue <N> --expect-status Done` (or `verify-spec --spec <N>`) passes. When a phase/wave Milestone reaches 0 open issues, close it via `gh-issue-ops.mjs close-milestone --milestone "<title>"`.
