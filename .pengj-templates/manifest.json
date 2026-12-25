@@ -1,6 +1,6 @@
 {
   "tool": "pengj-templates",
-  "version": "0.1.0",
+  "version": "0.98.1",
   "project_name": "bque",
   "layers": [
     "common",
@@ -100,9 +100,9 @@
     ".agents/skills/git-workflow/scripts/manage-sync-backups.ps1": "8b78c7eaa3f3363ece03d1480a10605f46c32e36c5b0b68ac7d37891f3026bd4",
     ".agents/skills/git-workflow/scripts/show-branch-topology.ps1": "2f163aa2a5ad26d2f57f47ecd44604146a4d3bfb574d81940c2a018dbd7fd0a3",
     ".agents/skills/git-workflow/scripts/sync-branch.ps1": "4ff62d0cb294eb97fd4d75058ffa729717a7905841cff04d7b7eda6bbd1c9591",
-    ".agents/skills/go/SKILL.md": "8a76bd558cbd15dfcb0ad758e868304da2fa4f7876c1fbcedf1c205883c9d54d",
+    ".agents/skills/go/SKILL.md": "0f63d6df46490d93d2850a638517546d71ec626f9aacae81a06aed95a73c6f39",
     ".agents/skills/go/references/cross-repo-topology.md": "216d98c9d1c48186a946105a4cb90ac9250e69db1f3697c352fe99fab78546dc",
-    ".agents/skills/go/references/decision-and-evidence.md": "6516ac91d1e1133f748184df91620eddddc43908dd4f3394a292aa05b8c0e01c",
+    ".agents/skills/go/references/decision-and-evidence.md": "20bf9cb982ac62b2fcec95634e2eeeb4ac4da383cf55491517d3f468c1bb8274",
     ".agents/skills/go/references/subagent-relay.md": "1b6c5f8f5887f02e4a5be95ccc937c32e4877e96e13523c7c1a12d40021fa3b2",
     ".agents/skills/go/references/tier-workflows.md": "1ef190c5fbf821bdd0738c963a5be7a332409e21c5980c09210ee0b83c24a5f8",
     ".agents/skills/go/references/worker-playbook.md": "6a778f17402612f2727af9d6fb15af159ed169aa85be0c74737dd94263c3d17a",
@@ -232,7 +232,7 @@
     ".pengj-templates/scripts/setup.sh": "09b6eee340261bf6cc040efcafbc49589d9ef8f1a38f9bf55818cf34b7f1de3f",
     ".vscode/extensions.json": "c7cb87ed3321bc2a3f9d71ebf6b46e4e12b92b6c03ff22af5c08a0a86cc94dec",
     ".vscode/settings.json": "d25f7fee2d39c690a70cd72b6c1d93477e2b306b8027fc4f85c31aa1c1d58135",
-    "AGENTS.md": "97860b1cf5babfd09e6dbe3de5cfb5514b556aa9907910170105347951b733a1",
+    "AGENTS.md": "4df46df5823e340294cafc0be54a47244530686888c69772881ef56083808f1d",
     "CONTRIBUTING.md": "ba0b803884ec023411e66e06a89823eea2f8c37342c16d7e231b1fda1f20c8cb",
     "Cargo.toml": "931ee6492301dc5c0a70a176eff83b4983390f03e8f980a0c06cc7d6e4fe9f41",
     "justfile": "2ee553075bc7fb0ae3c6b8df1fa1a3d9cc9bb09ce6d8b4be8b4c22413992c511",
