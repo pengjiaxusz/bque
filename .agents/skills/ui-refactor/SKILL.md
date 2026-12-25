@@ -1,7 +1,7 @@
 ---
 name: ui-refactor
 description: >-
-  Framework-agnostic clean-room multi-agent UI refactoring and prototype-to-implementation parity pipeline: isolates legacy layout anchoring bias via disposable fresh-context subagents (Intent Extractor -> Clean-Room Prototyper -> Interactive Playwright UX Critic -> Feasibility Mapper 3-state governance gate -> Implementer -> Real-App Parity & Usability QA), supports 3-tier sizing (Tier S/M/L with L-0 Global Shell Blueprint), linked multi-issue traceability, non-blocking async ui-gap escalation under /go, and immediate lesson dispatch to ui-skill-evolver.
+  Framework-agnostic clean-room multi-agent UI refactoring and prototype-to-implementation parity pipeline: isolates legacy layout anchoring bias via disposable fresh-context subagents (Intent Extractor -> Clean-Room Prototyper -> Interactive Playwright UX Critic -> Feasibility Mapper 3-state governance gate -> Implementer -> Real-App Parity & Usability QA), supports 3-tier sizing (Tier S/M/L with L-0 Global Shell Blueprint), linked multi-issue traceability, non-blocking async ui-gap escalation under /go, and immediate lesson dispatch to skill-evolver.
   Triggers: /ui-refactor, ui-refactor, UI refactor, clean-room UI redesign, prototype parity QA.
 ---
 
@@ -104,7 +104,7 @@ When sharing interactive HTML prototypes or visual comparison pages in GitHub Is
   - Use an anonymous commit message: `chore: publish <YYYYMMDD>-<12-hex>` (zero project or issue identifiers).
   - Always upload via GitHub Contents API or `git clone --depth=1` (never full clone). Directories older than **30 days** are pruned weekly and history is compacted to a single orphan commit (add an empty `.keep` file inside the directory only if long-term retention is explicitly needed).
 
-## 5. Self-Iteration Hook (`ui-skill-evolver`)
+## 5. Self-Iteration Hook (`skill-evolver`)
 
-Whenever Stage 2 (`UX Critic`), Stage 5 (`Parity QA`), or human feedback surfaces a reusable UI design lesson (S0/S1 defect, recurring `>= 2` times across pages/rounds, or any direct human UI critique), the orchestrator packs a `<= 10`-line **Lesson Payload** and dispatches an independent fresh-context **`Skill Evolver`** subagent pointing to `.agents/skills/ui-skill-evolver/SKILL.md` so upstream skills evolve and hot-sync immediately for subsequent rounds without polluting the orchestrator's context.
+Whenever Stage 2 (`UX Critic`), Stage 5 (`Parity QA`), or human feedback surfaces a reusable UI design lesson (S0/S1 defect, recurring `>= 2` times across pages/rounds, or any direct human UI critique), the orchestrator packs a `<= 10`-line **Lesson Payload** and dispatches an independent fresh-context **`Skill Evolver`** subagent pointing to `.agents/skills/skill-evolver/SKILL.md` so upstream skills evolve and hot-sync immediately for subsequent rounds without polluting the orchestrator's context.
 <!-- PENGJ_TEMPLATE_END -->
