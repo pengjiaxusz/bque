@@ -62,7 +62,7 @@ Key flags:
 ## 3. Post-Creation Verification
 
 1. Confirm local checks pass: `cargo fmt --check`, `pengj-templates-cli gate check`, `pengj-templates-cli check-lang --dir .`, and `cargo nextest run` (when local compilation is permitted).
-2. Confirm remote GitHub Actions (`gate` and `Rust Workspace CI`) pass on `main`.
-3. Confirm repository settings: Issues enabled, `delete_branch_on_merge = true`, and triage labels present.
+2. Confirm `gate` passes on `main`, and verify `cache-warmer.yml`, `scheduled-full-sweep.yml`, and `live-desktop.yml` (auto-wired to `cache-base`) are intact (`ci.yml` is `workflow_dispatch`-only by default; trigger manually only when full fallback verification is needed).
+3. Confirm repository settings: Issues enabled, `delete_branch_on_merge = true`, and triage labels present; for multi-crate workspaces (>= 4-5 crates), split `[[partition]]` in `.pengj-templates/test-partitions.toml` and enable `cargo-hakari` (`.config/hakari.toml`).
 
 <!-- PENGJ_TEMPLATE_END -->

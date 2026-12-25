@@ -10,6 +10,12 @@
 # Managed by pengj-templates: update replaces only this block, content outside is user-owned
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld"
+rustflags = [
+    "-C",
+    "link-arg=/pdbpagesize:16384",
+    "-Z",
+    "threads=4",
+]
 
 [target.x86_64-unknown-linux-gnu]
 linker = "cc"
