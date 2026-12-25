@@ -38,6 +38,8 @@ Break the work into **tracer bullet** tickets.
 
 **Same-Boundary Bundling (`go` mode)**: When running under `/go` (or multi-subagent parallel execution), if multiple small defects or edits live inside the **same crate**, share the **same `giant_file_locks` write lock**, or touch the **same configuration file family**—and their combined scope fits comfortably inside a single subagent context window—you MUST bundle them into **1 ticket**. Never split them into fragmented micro-tickets that multiply orchestrator wakeups, PR rebases, and merge step overhead.
 
+**Right-Sized Parallelism for Multi-Agent Execution**: Balance bundling against concurrency—when a spec spans distinct modules or file-disjoint seams that can each be verified independently, fan them out into parallel same-layer tickets wired with exact native `blocked_by` edges so multi-agent orchestrators (such as `/go` or `/bus`) can maximize real throughput. Keep ticket counts faithful to the task's natural dependency topology: never serialize genuinely independent tracks, and never artificially shred a single coupled change into high-conflict fragments just to inflate parallelism.
+
 **Doc-Closure Bundling Rule**: Pure documentation-closure work—such as drafting/superseding ADRs or syncing `GLOSSARY.md` terms—**defaults to being folded into the final implementation ticket** rather than split into a standalone docs-only ticket (split it out only when the documentation scope is substantial or independent of the code implementation cycle).
 
 Give each ticket its **blocking edges**: the other tickets that must complete before it can start. A ticket with no blockers can start immediately.

@@ -64,6 +64,9 @@ When designing an interface, ask:
 - **The deletion test.** Imagine deleting the module. If complexity vanishes, it was a pass-through. If complexity reappears across N callers, it was earning its keep.
 - **The interface is the test surface.** Callers and tests cross the same seam. If you want to test *past* the interface, the module is probably the wrong shape.
 - **One adapter means a hypothetical seam. Two adapters means a real one.** Don't introduce a seam unless something actually varies across it.
+- **Compose capabilities instead of hardcoding product enums.** When multiple host modes or hybrid variants coexist, make an explicit capability struct the single source of truth, derive a small set of named presets from it, and allow explicit field overrides rather than encoding upper-layer product forms into a closed base-layer enum.
+- **Pair Pit-of-Success defaults with an explicit escape hatch.** Harden the primary entry point with explicit parameters and tight facades so misuse fails at compile time, while preserving a clear, explicit low-level escape hatch so advanced or hybrid callers are never boxed in.
+- **Layer customization in three tiers (configure -> extend -> raw contract).** When a shared module faces divergent customization needs, avoid both rigid black boxes and forcing callers to rebuild from scratch: offer (1) built-in configuration first, (2) extension slots or override callbacks second, and (3) a stable read-only raw data contract as the final fallback.
 
 ## Designing for testability
 

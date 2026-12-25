@@ -30,6 +30,14 @@ Finding _facts_ is your job, never the user's. When a frontier question needs a 
 
 The session is done when the frontier is empty: every branch of the design tree visited, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
 
+## Decision-Quality & Horizon Rules
+
+Apply these three rules in every round (both interactive `/grill-me` and `/go` adversarial Grill):
+
+- **Dissolve conflicts with a better third option (never default to workarounds or amputations)**: When two requirements collide (e.g., zero gameplay interference vs. full debug tooling, borderless immersion vs. window controls), do not settle for binary trade-offs, ugly bypass patches, or stripping capabilities via `debug_assertions`. First search one level up for an interaction or mechanism design that satisfies both sides cleanly.
+- **Zoom out past the immediate single point, then contain scope**: Never tunnel-vision on the single surface symptom in front of you. Scan three rings before locking a design: (1) *horizontal adjacent scenarios* (hybrid modes or other host callers that could break the model), (2) *vertical shared/upstream debt* (root causes worth fixing once in a shared layer instead of patching downstream), and (3) *lifecycle phases* (dev, AI-first headless automation, early debug-enabled builds, and final release). Settle foundational contracts now; group broader future themes into separate tracked issues so they neither get lost nor bloat the current wave.
+- **Verify granularity consistency**: Whenever a proposal spans potentially conflicting scopes (whole-window vs. local region, compile-time feature vs. runtime state, global default vs. explicit override), spell out the exact runtime mechanism and scope boundary—never wave it away with vague phrasing.
+
 ## /go Adversarial Dual-Agent Mode (Griller Subagent ↔ Commander)
 
 All interactive human-interview rules above remain unchanged for manual `/grill-me` invocations. When spawned as a fresh-context **Griller Subagent** under **`go`**:
