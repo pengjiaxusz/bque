@@ -1,41 +1,27 @@
 use crate::probe::HostMemorySnapshot;
 use std::time::{Duration, Instant};
 
-/// Dedicated exit code returned when Memory Guard terminates a task
-/// (matches standard `128 + SIGKILL` OOM termination convention).
 pub const MEMORY_GUARD_EXIT_CODE: i32 = 137;
 
-/// Minimum process-tree memory footprint required before a task can be selected
-/// as a host-pressure victim (64 MiB), preventing tiny innocent tasks from being
-/// killed due to unrelated OS load.
 pub const MIN_TASK_CONTRIBUTION_BYTES: u64 = 64 * 1024 * 1024;
 
 const ONE_MIB: u64 = 1024 * 1024;
 const ONE_GIB: u64 = 1024 * ONE_MIB;
 
-/// Fixed absolute physical RAM floor for L1 Soft pressure (1024 MiB).
 pub const SOFT_AVAIL_PHYS_FLOOR_BYTES: u64 = 1024 * ONE_MIB;
 
-/// Fixed absolute physical RAM floor for L2 Warn pressure (512 MiB).
 pub const WARN_AVAIL_PHYS_FLOOR_BYTES: u64 = 512 * ONE_MIB;
 
-/// Fixed absolute physical RAM floor for L3 Critical pressure (256 MiB).
 pub const CRITICAL_AVAIL_PHYS_FLOOR_BYTES: u64 = 256 * ONE_MIB;
 
-/// Fixed absolute commit headroom floor for L2 Warn pressure (512 MiB).
-/// Allows system-managed Windows pagefiles to expand dynamically without false alarms.
 pub const WARN_AVAIL_COMMIT_FLOOR_BYTES: u64 = 512 * ONE_MIB;
 
-/// Fixed absolute commit headroom floor for L3 Critical hard-OOM protection (256 MiB).
 pub const CRITICAL_AVAIL_COMMIT_FLOOR_BYTES: u64 = 256 * ONE_MIB;
 
-/// Fixed minimum physical RAM headroom required before admitting an additional parallel task (2 GiB).
 pub const PARALLEL_ADMISSION_MIN_AVAIL_PHYS_BYTES: u64 = 2 * ONE_GIB;
 
-/// Fixed minimum commit headroom required before admitting an additional parallel task (1 GiB).
 pub const PARALLEL_ADMISSION_MIN_AVAIL_COMMIT_BYTES: u64 = ONE_GIB;
 
-/// Linux PSI `some` avg10 / short-window delta thresholds.
 pub const PSI_SOFT_SOME_AVG10_PCT: f64 = 2.0;
 pub const PSI_SOFT_SOME_DELTA_PCT: f64 = 10.0;
 pub const PSI_WARN_SOME_AVG10_PCT: f64 = 5.0;
@@ -44,22 +30,14 @@ pub const PSI_CRITICAL_SOME_AVG10_PCT: f64 = 15.0;
 pub const PSI_CRITICAL_FULL_AVG10_PCT: f64 = 2.0;
 pub const PSI_CRITICAL_FULL_DELTA_PCT: f64 = 15.0;
 
-/// Sustained duration required under L2 Warn before taking action (2.0s).
 pub const WARN_SUSTAINED_DURATION: Duration = Duration::from_secs(2);
 
-/// Sustained duration required under L3 Critical (burst `<= 256 MiB` or PSI/Commit
-/// hard redline) before terminating the top victim (1.0s).
 pub const CRITICAL_SUSTAINED_DURATION: Duration = Duration::from_secs(1);
 
-/// Grace window granted to an auto-frozen Rank #1 task under L2 Warn before
-/// escalating to termination if pressure persists (8.0s).
 pub const FREEZE_GRACE_DURATION: Duration = Duration::from_secs(8);
 
-/// Extra staggered grace duration waited per victim rank below #1 (4.0s)
-/// so acting on Rank #1 can free host RAM before lower-ranked tasks act.
 pub const NON_TOP_VICTIM_GRACE_DURATION: Duration = Duration::from_secs(4);
 
-/// Four-level real host memory pressure classification.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum MemoryPressureLevel {
     #[default]
@@ -80,9 +58,6 @@ impl std::fmt::Display for MemoryPressureLevel {
     }
 }
 
-/// Compute the default host available RAM baseline floor (fixed 512 MiB).
-/// Does not scale proportionally with total RAM.
-/// Returns `None` if total physical RAM cannot be determined (`0`).
 pub fn default_min_free_memory_bytes(total_phys_bytes: u64) -> Option<u64> {
     if total_phys_bytes == 0 {
         return None;
@@ -90,12 +65,6 @@ pub fn default_min_free_memory_bytes(total_phys_bytes: u64) -> Option<u64> {
     Some(WARN_AVAIL_PHYS_FLOOR_BYTES)
 }
 
-/// Pure four-level host memory pressure evaluator combining OS pressure signals
-/// (Linux PSI avg10 + short-window delta, Windows `LowMemoryResourceNotification`)
-/// with fixed absolute physical RAM and commit floors.
-///
-/// Honors explicit `--min-free-memory <N>` overrides; `None` or `Some(0)` disables
-/// the dynamic host-pressure guard and always returns [`MemoryPressureLevel::Normal`].
 pub fn evaluate_host_memory_pressure(
     host: &HostMemorySnapshot,
     config: &MemoryGuardConfig,
@@ -110,7 +79,6 @@ pub fn evaluate_host_memory_pressure(
 
     let mut level = MemoryPressureLevel::Normal;
 
-    // 1. Fixed absolute physical RAM floors (or user-overridden floor).
     if host.total_phys_bytes > 0 {
         if host.avail_phys_bytes <= crit_phys_floor {
             level = level.max(MemoryPressureLevel::Critical);
@@ -121,7 +89,6 @@ pub fn evaluate_host_memory_pressure(
         }
     }
 
-    // 2. Fixed absolute commit hard-OOM floors (permits dynamic Windows pagefile growth).
     if host.total_commit_bytes > 0 {
         if host.avail_commit_bytes <= CRITICAL_AVAIL_COMMIT_FLOOR_BYTES {
             level = level.max(MemoryPressureLevel::Critical);
@@ -130,7 +97,6 @@ pub fn evaluate_host_memory_pressure(
         }
     }
 
-    // 3. Linux PSI primary pressure signals (10s moving average + short-window delta).
     let some_avg10 = host.psi_some_avg10.unwrap_or(0.0);
     let full_avg10 = host.psi_full_avg10.unwrap_or(0.0);
     let some_delta = host.psi_some_delta_pct.unwrap_or(0.0);
@@ -147,7 +113,6 @@ pub fn evaluate_host_memory_pressure(
         level = level.max(MemoryPressureLevel::Soft);
     }
 
-    // 4. Windows LowMemoryResourceNotification (latched with 5s cooldown in probe).
     if host.low_memory_notification {
         let win_level = if host.total_phys_bytes > 0
             && host.avail_phys_bytes <= CRITICAL_AVAIL_PHYS_FLOOR_BYTES
@@ -162,11 +127,6 @@ pub fn evaluate_host_memory_pressure(
     level
 }
 
-/// Returns `true` when the host has enough real memory headroom to admit
-/// an additional concurrent task alongside already-running tasks.
-///
-/// Requires `pressure == Normal`, `avail_phys >= max(guard_floor, 2 GiB)`,
-/// and (when commit stats are reported) `avail_commit >= 1 GiB`.
 pub fn has_parallel_memory_headroom(
     host: &HostMemorySnapshot,
     min_free_floor: Option<u64>,
@@ -189,7 +149,6 @@ pub fn has_parallel_memory_headroom(
         && host.avail_commit_bytes < PARALLEL_ADMISSION_MIN_AVAIL_COMMIT_BYTES)
 }
 
-/// Snapshot of an active peer task used for daemonless multi-task victim ranking.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TaskMemoryPeer {
     pub pid: u32,
@@ -197,7 +156,6 @@ pub struct TaskMemoryPeer {
     pub start_time_secs: i64,
 }
 
-/// Configuration for [`MemoryGuardEvaluator`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemoryGuardConfig {
     pub max_memory_bytes: Option<u64>,
@@ -229,7 +187,6 @@ impl MemoryGuardConfig {
     }
 }
 
-/// Outcome of a single Memory Guard evaluation tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemoryGuardDecision {
     Allow,
@@ -254,8 +211,6 @@ pub enum MemoryGuardDecision {
     },
 }
 
-/// Pure, stateful duration-based evaluator for per-task memory caps and
-/// three-tier dynamic host-pressure buffering across daemonless concurrent tasks.
 pub struct MemoryGuardEvaluator {
     config: MemoryGuardConfig,
     warn_since: Option<Instant>,
@@ -279,8 +234,6 @@ impl MemoryGuardEvaluator {
         self.auto_frozen_since = None;
     }
 
-    /// Evaluate whether the current task (`my_pid`) should continue, auto-freeze,
-    /// auto-thaw, or terminate at timestamp `now`.
     #[allow(clippy::too_many_arguments)]
     pub fn evaluate(
         &mut self,
@@ -292,7 +245,6 @@ impl MemoryGuardEvaluator {
         now: Instant,
         is_memory_frozen: bool,
     ) -> MemoryGuardDecision {
-        // 1. Explicit per-task cap applies to all tasks (including observers).
         if let Some(cap_bytes) = self.config.max_memory_bytes
             && cap_bytes > 0
             && my_memory_bytes > cap_bytes
@@ -303,7 +255,6 @@ impl MemoryGuardEvaluator {
             };
         }
 
-        // 2. Observer tasks are exempt from the dynamic host-pressure watchdog.
         if self.config.observer {
             self.reset_timers();
             return if is_memory_frozen {
@@ -313,7 +264,6 @@ impl MemoryGuardEvaluator {
             };
         }
 
-        // 3. Dynamic host-pressure guard disabled (`None` or `Some(0)`).
         let Some(min_free_bytes) = self.config.min_free_memory_bytes.filter(|&v| v > 0) else {
             self.reset_timers();
             return if is_memory_frozen {
@@ -335,10 +285,6 @@ impl MemoryGuardEvaluator {
                 };
             }
             MemoryPressureLevel::Soft => {
-                // L1 Soft: admission controller blocks new parallel tasks; in-flight
-                // tasks continue. If already auto-frozen from an earlier Warn, thaw
-                // immediately once no eligible peer remains or once the 8s freeze
-                // grace expires so the task can never livelock in Soft pressure.
                 self.warn_since = None;
                 self.critical_since = None;
                 if is_memory_frozen {
@@ -366,7 +312,6 @@ impl MemoryGuardEvaluator {
             None
         };
 
-        // 4. Tiny-task immunity floor: never freeze or kill lightweight tasks for OS load.
         if my_memory_bytes < self.config.min_task_contribution_bytes {
             if is_memory_frozen {
                 self.auto_frozen_since = None;
@@ -375,7 +320,6 @@ impl MemoryGuardEvaluator {
             return MemoryGuardDecision::Allow;
         }
 
-        // 5. Rank eligible active tasks by highest memory usage, newest start time, highest PID.
         let mut candidates: Vec<TaskMemoryPeer> = peers
             .iter()
             .copied()
@@ -403,8 +347,6 @@ impl MemoryGuardEvaluator {
             .non_top_victim_grace_duration
             .saturating_mul(rank as u32);
 
-        // 6. Currently auto-frozen under L2 Warn: escalate to terminate if L3 Critical
-        // sustains or if the 8s freeze grace expires while still under pressure.
         if is_memory_frozen {
             let frozen_start = *self.auto_frozen_since.get_or_insert(now);
             if let Some(cs) = crit_start
@@ -438,8 +380,6 @@ impl MemoryGuardEvaluator {
 
         self.auto_frozen_since = None;
 
-        // 7. L3 Critical: burst <= 256 MiB or PSI/Commit hard redline sustained 1.0s
-        // (+ staggered rank grace for lower-ranked victims).
         if let Some(cs) = crit_start {
             let required = self
                 .config
@@ -457,11 +397,8 @@ impl MemoryGuardEvaluator {
             return MemoryGuardDecision::Allow;
         }
 
-        // 8. L2 Warn handling.
         let warn_elapsed = now.saturating_duration_since(warn_start);
         if eligible_count >= 2 {
-            // Multiple active tasks: auto-freeze Rank #1 first for an 8s grace window
-            // so peer tasks can finish and release host RAM.
             if rank == 0 && warn_elapsed >= self.config.warn_sustained_duration {
                 self.auto_frozen_since = Some(now);
                 return MemoryGuardDecision::AutoFreezeHostPressure {
@@ -472,7 +409,6 @@ impl MemoryGuardEvaluator {
                     pressure,
                 };
             }
-            // Lower-ranked tasks wait for Rank #1's freeze grace + staggered rank grace.
             let lower_required = self
                 .config
                 .warn_sustained_duration
@@ -489,8 +425,6 @@ impl MemoryGuardEvaluator {
             }
             MemoryGuardDecision::Allow
         } else {
-            // Single active eligible task: freezing cannot wait for any peer to free RAM,
-            // so skip freeze and terminate directly once sustained Warn elapses.
             let required = self
                 .config
                 .warn_sustained_duration
@@ -544,14 +478,8 @@ mod tests {
         assert_eq!(default_min_free_memory_bytes(256 * GIB), Some(512 * MIB));
     }
 
-    // -----------------------------------------------------------------------
-    // Cross-Repo Golden Vectors
-    // -----------------------------------------------------------------------
-
     #[test]
     fn golden_vector_1_healthy_high_cache_90_pct_used_no_false_positive() {
-        // 32 GiB host with >90% RAM in page cache / active use (3 GiB MemAvailable),
-        // zero PSI contention and no Windows low-memory notification.
         let host = HostMemorySnapshot {
             total_phys_bytes: 32 * GIB,
             avail_phys_bytes: 3 * GIB,
@@ -567,7 +495,6 @@ mod tests {
             evaluate_host_memory_pressure(&host, &default_cfg()),
             MemoryPressureLevel::Normal
         );
-        // Old 25% rule (8 GiB) would have blocked parallel admission; new fixed 2 GiB allows it.
         assert!(has_parallel_memory_headroom(
             &host,
             default_min_free_memory_bytes(host.total_phys_bytes)
@@ -577,24 +504,20 @@ mod tests {
     #[test]
     fn golden_vector_2_linux_psi_short_window_burst() {
         let mut host = healthy_host();
-        // avg10 has barely moved yet, but short-window delta spikes to 12% -> Soft.
         host.psi_some_avg10 = Some(0.5);
         host.psi_some_delta_pct = Some(12.0);
         assert_eq!(
             evaluate_host_memory_pressure(&host, &default_cfg()),
             MemoryPressureLevel::Soft
         );
-        // L1 Soft blocks new parallel admission.
         assert!(!has_parallel_memory_headroom(&host, Some(512 * MIB)));
 
-        // Short-window some_delta >= 25% -> Warn.
         host.psi_some_delta_pct = Some(28.0);
         assert_eq!(
             evaluate_host_memory_pressure(&host, &default_cfg()),
             MemoryPressureLevel::Warn
         );
 
-        // Short-window full_delta >= 15% -> Critical.
         host.psi_full_delta_pct = Some(18.0);
         assert_eq!(
             evaluate_host_memory_pressure(&host, &default_cfg()),
@@ -612,14 +535,12 @@ mod tests {
         host.low_memory_notification = true;
         host.avail_phys_bytes = 2 * GIB;
 
-        // LowMemory notification alone -> at least Warn.
         assert_eq!(
             evaluate_host_memory_pressure(&host, &default_cfg()),
             MemoryPressureLevel::Warn
         );
         assert!(!has_parallel_memory_headroom(&host, Some(512 * MIB)));
 
-        // Combined with avail_phys <= 256 MiB -> upgrades to Critical.
         host.avail_phys_bytes = 256 * MIB;
         assert_eq!(
             evaluate_host_memory_pressure(&host, &default_cfg()),
@@ -629,8 +550,6 @@ mod tests {
 
     #[test]
     fn golden_vector_4_windows_dynamic_pagefile_96_pct_commit_allowed() {
-        // 32 GiB commit limit, 96% committed -> ~1.28 GiB avail_commit (> 512 MiB and > 1 GiB),
-        // healthy physical RAM, no LowMemory notification -> Normal & parallel admission allowed.
         let host = HostMemorySnapshot {
             total_phys_bytes: 32 * GIB,
             avail_phys_bytes: 4 * GIB,
@@ -750,12 +669,10 @@ mod tests {
         ];
 
         let t0 = Instant::now();
-        // Before 2s sustained Warn -> Allow.
         assert_eq!(
             eval.evaluate(102, 2 * GIB, 200, &warn_host, &peers, t0, false),
             MemoryGuardDecision::Allow
         );
-        // At +2s sustained Warn, Rank #1 with 2 eligible tasks -> AutoFreeze.
         assert_eq!(
             eval.evaluate(
                 102,
@@ -775,7 +692,6 @@ mod tests {
             }
         );
 
-        // At +5s, pressure eases only to Soft -> stay frozen (no thaw oscillation).
         let mut soft_host = healthy_host();
         soft_host.avail_phys_bytes = 800 * MIB;
         assert_eq!(
@@ -791,7 +707,6 @@ mod tests {
             MemoryGuardDecision::Allow
         );
 
-        // At +6s, pressure returns to Normal -> AutoThaw.
         assert_eq!(
             eval.evaluate(
                 102,
@@ -851,7 +766,6 @@ mod tests {
             }
         );
 
-        // Pressure drops to Soft and peer 101 exits (only self remains) -> immediate AutoThaw.
         let solo_peers = [TaskMemoryPeer {
             pid: 102,
             memory_bytes: 2 * GIB,
@@ -916,7 +830,6 @@ mod tests {
             }
         );
 
-        // Frozen for 7.5s in Soft with peer still active -> stays frozen (anti-oscillation).
         assert_eq!(
             eval.evaluate(
                 102,
@@ -930,7 +843,6 @@ mod tests {
             MemoryGuardDecision::Allow
         );
 
-        // Frozen for full 8s (t = 10s) in Soft -> AutoThaw to prevent indefinite livelock.
         assert_eq!(
             eval.evaluate(
                 102,
@@ -988,7 +900,6 @@ mod tests {
             }
         );
 
-        // Frozen for 7.5s (< 8s grace) -> stays frozen (Allow).
         assert_eq!(
             eval.evaluate(
                 102,
@@ -1002,7 +913,6 @@ mod tests {
             MemoryGuardDecision::Allow
         );
 
-        // Frozen for full 8s (t = 10s) and still pressured -> escalates to Terminate.
         assert_eq!(
             eval.evaluate(
                 102,
@@ -1034,7 +944,6 @@ mod tests {
             eval.evaluate(101, 2 * GIB, 100, &warn_host, &[], t0, false),
             MemoryGuardDecision::Allow
         );
-        // After 2s sustained Warn with only 1 eligible task -> skips AutoFreeze and terminates.
         assert_eq!(
             eval.evaluate(
                 101,
@@ -1055,10 +964,6 @@ mod tests {
         );
     }
 
-    // -----------------------------------------------------------------------
-    // Additional Policy & Edge-Case Tests
-    // -----------------------------------------------------------------------
-
     #[test]
     fn parallel_admission_honors_fixed_floors_custom_override_and_disable() {
         let mut host = healthy_host();
@@ -1066,23 +971,19 @@ mod tests {
         host.avail_commit_bytes = GIB;
         assert!(has_parallel_memory_headroom(&host, Some(512 * MIB)));
 
-        // Below 2 GiB physical floor -> defer admission.
         host.avail_phys_bytes = 2 * GIB - 1;
         assert!(!has_parallel_memory_headroom(&host, Some(512 * MIB)));
 
-        // Below 1 GiB commit floor -> defer admission.
         host.avail_phys_bytes = 4 * GIB;
         host.avail_commit_bytes = GIB - 1;
         assert!(!has_parallel_memory_headroom(&host, Some(512 * MIB)));
 
-        // Custom --min-free-memory 3 GiB raises admission physical floor to 3 GiB.
         host.avail_commit_bytes = 4 * GIB;
         host.avail_phys_bytes = 2500 * MIB;
         assert!(!has_parallel_memory_headroom(&host, Some(3 * GIB)));
         host.avail_phys_bytes = 3 * GIB + 1;
         assert!(has_parallel_memory_headroom(&host, Some(3 * GIB)));
 
-        // Disabling Memory Guard opts out of the admission gate.
         host.avail_phys_bytes = 128 * MIB;
         assert!(has_parallel_memory_headroom(&host, None));
         assert!(has_parallel_memory_headroom(&host, Some(0)));
@@ -1179,7 +1080,6 @@ mod tests {
         let mut eval_103 = MemoryGuardEvaluator::new(default_cfg());
         let t0 = Instant::now();
 
-        // t=0: nobody terminates yet.
         assert_eq!(
             eval_101.evaluate(101, 2 * GIB, 100, &crit_host, &peers, t0, false),
             MemoryGuardDecision::Allow
@@ -1193,7 +1093,6 @@ mod tests {
             MemoryGuardDecision::Allow
         );
 
-        // t=1s: only Rank #1 (PID 102, tied RAM but newer) terminates.
         let t1 = t0 + Duration::from_secs(1);
         assert_eq!(
             eval_102.evaluate(102, 2 * GIB, 200, &crit_host, &peers, t1, false),
@@ -1214,7 +1113,6 @@ mod tests {
             MemoryGuardDecision::Allow
         );
 
-        // t=5s (1s + 4s grace): Rank #2 (PID 101) terminates if pressure persists.
         let t5 = t0 + Duration::from_secs(5);
         assert_eq!(
             eval_101.evaluate(101, 2 * GIB, 100, &crit_host, &peers, t5, false),
@@ -1226,7 +1124,6 @@ mod tests {
                 pressure: MemoryPressureLevel::Critical,
             }
         );
-        // Rank #3 still in grace (needs 1s + 8s = 9s).
         assert_eq!(
             eval_103.evaluate(103, 512 * MIB, 300, &crit_host, &peers, t5, false),
             MemoryGuardDecision::Allow

@@ -36,9 +36,6 @@ use windows_sys::Win32::System::Threading::{
 pub struct JobObject {
     #[cfg(windows)]
     handle: HANDLE,
-    /// On Unix, tracks the child process group ID (PGID) so that dropping the
-    /// job cleans up the entire descendant process group and CPU/memory accounting
-    /// can sum every process in that group.
     #[cfg(unix)]
     pgid: AtomicI32,
 }
@@ -67,7 +64,6 @@ impl JobObject {
                 ));
             }
 
-            // By default, kill child process tree if parent job handle closes
             let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
             info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
 
@@ -138,15 +134,11 @@ impl JobObject {
         }
     }
 
-    /// Clear the tracked process group once the child has exited cleanly.
     #[cfg(unix)]
     pub fn clear_process(&self) {
         self.pgid.store(0, Ordering::SeqCst);
     }
 
-    /// Configure a job-wide commit memory limit on Windows while preserving
-    /// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. On Linux/non-Windows, this is a
-    /// no-op because per-task caps are enforced by the unprivileged memory watchdog.
     pub fn set_memory_limit(&self, limit_bytes: u64) -> Result<()> {
         if limit_bytes == 0 {
             return Ok(());
@@ -183,13 +175,6 @@ impl JobObject {
         }
     }
 
-    /// Current live memory footprint (in bytes) across the managed process tree.
-    ///
-    /// On Windows, sums `PROCESS_MEMORY_COUNTERS_EX::PrivateUsage` for all PIDs
-    /// in the Job Object. On Linux, sums RSS pages across the tracked PGID.
-    /// Disable Windows 11 EcoQoS (execution-speed power throttling) on every
-    /// process currently in this Job Object so background builds are not pinned
-    /// to E-cores on Intel/AMD hybrid CPUs.
     pub fn disable_eco_qos_for_all_processes(&self) {
         #[cfg(windows)]
         {
@@ -236,8 +221,6 @@ impl JobObject {
         }
     }
 
-    /// Cumulative user + kernel CPU time consumed by every process in this job,
-    /// expressed in milliseconds.
     pub fn total_cpu_time_ms(&self) -> Option<u64> {
         #[cfg(windows)]
         unsafe {
@@ -252,7 +235,6 @@ impl JobObject {
             if ok == 0 {
                 return None;
             }
-            // TotalUserTime and TotalKernelTime are in 100-nanosecond intervals.
             let total_100ns =
                 (info.TotalUserTime as u64).saturating_add(info.TotalKernelTime as u64);
             Some(total_100ns / 10_000)
@@ -273,7 +255,6 @@ impl JobObject {
         }
     }
 
-    /// Forcefully terminate the entire managed child process tree.
     pub fn terminate(&self, exit_code: u32) -> Result<()> {
         #[cfg(windows)]
         unsafe {
@@ -321,7 +302,7 @@ impl JobObject {
 
             let mut info: JOBOBJECT_CPU_RATE_CONTROL_INFORMATION = std::mem::zeroed();
             info.ControlFlags = flags;
-            info.Anonymous.CpuRate = clamped * 100; // 1% = 100, 100% = 10000
+            info.Anonymous.CpuRate = clamped * 100;
 
             let success = SetInformationJobObject(
                 self.handle,
@@ -361,8 +342,6 @@ impl Drop for JobObject {
         {
             let pgid = self.pgid.swap(0, Ordering::SeqCst);
             if pgid > 0 {
-                // Terminate the entire process group if the job is dropped before
-                // the child exited normally.
                 unsafe {
                     libc::kill(-pgid, libc::SIGTERM);
                 }
@@ -375,7 +354,6 @@ impl Drop for JobObject {
 fn list_windows_job_pids(handle: HANDLE) -> Vec<u32> {
     let mut cap: usize = 64;
     let raw_pids = loop {
-        // Reserve 2 usize header slots plus `cap` PID entries.
         let mut buf: Vec<usize> = vec![0usize; cap.saturating_add(2)];
         let byte_len = std::mem::size_of_val(buf.as_slice()) as u32;
         let ok = unsafe {
@@ -483,8 +461,6 @@ fn sum_linux_pgid_cpu_time_ms(target_pgid: u32) -> Option<u64> {
             && pgid == target_pgid
         {
             found_any = true;
-            // Include waited-for children ticks so short-lived compiler invocations
-            // spawned inside the process group are never missed between samples.
             total_ticks = total_ticks
                 .saturating_add(utime)
                 .saturating_add(stime)
@@ -506,8 +482,6 @@ fn parse_linux_stat_rss(stat: &str) -> Option<(u32, u64)> {
     let close_paren = stat.rfind(')')?;
     let rest = stat[close_paren + 1..].trim_start();
     let fields: Vec<&str> = rest.split_whitespace().collect();
-    // After ')': index 0 = state (field 3), index 2 = pgrp (field 5),
-    // index 21 = rss (field 24, resident pages).
     if fields.len() <= 21 {
         return None;
     }
@@ -521,9 +495,6 @@ fn parse_linux_stat_cpu(stat: &str) -> Option<(u32, u64, u64, u64, u64)> {
     let close_paren = stat.rfind(')')?;
     let rest = stat[close_paren + 1..].trim_start();
     let fields: Vec<&str> = rest.split_whitespace().collect();
-    // After ')': index 0 = state (field 3), index 2 = pgrp (field 5),
-    // index 11 = utime (field 14), index 12 = stime (field 15),
-    // index 13 = cutime (field 16), index 14 = cstime (field 17).
     if fields.len() <= 14 {
         return None;
     }
@@ -555,7 +526,6 @@ fn linux_page_size_bytes() -> u64 {
     })
 }
 
-/// Convert a cumulative CPU time delta into host-wide percentage (0.0..=100.0).
 pub fn cpu_delta_to_host_pct(delta_cpu_ms: u64, elapsed_ms: u64, logical_cores: usize) -> f64 {
     if elapsed_ms == 0 || logical_cores == 0 {
         return 0.0;
@@ -570,7 +540,6 @@ mod tests {
 
     #[test]
     fn cpu_delta_normalizes_by_logical_cores() {
-        // 1000ms of CPU over 1000ms wall time on a 4-core host = 25% host CPU.
         let pct = cpu_delta_to_host_pct(1000, 1000, 4);
         assert!((pct - 25.0).abs() < 0.01);
         assert_eq!(cpu_delta_to_host_pct(0, 1000, 4), 0.0);

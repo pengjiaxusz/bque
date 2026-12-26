@@ -1,54 +1,27 @@
-//! Process identity for queue records.
-//!
-//! A PID is *not* an identity on Windows or Linux: the kernel recycles the
-//! number once the process is reaped. A state record that only remembers `pid`
-//! therefore has two failure modes, and both of them are silent:
-//!
-//! * the owner exits and its PID is handed to an unrelated process, so the dead
-//!   record looks alive forever and never gets reaped;
-//! * the owner exits and the record is only reaped when somebody happens to read
-//!   it, so a phantom waiter or lock stays visible for minutes.
-//!
-//! The fix is to pin every record to one process *instance* by storing the
-//! process creation timestamp next to the PID, and to fall back to a heartbeat
-//! lease when the process cannot be inspected at all (access denied).
-
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Identity of the process that wrote a state record: PID plus the exact moment
-/// the process was created. Two processes sharing a PID never share creation
-/// time, so the pair survives PID recycling.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProcessIdentity {
     pub pid: u32,
-    /// Process creation time, Unix epoch milliseconds.
     pub created_at_ms: u64,
 }
 
-/// What the OS says about a recorded process.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Liveness {
-    /// Same process instance that wrote the record.
     Alive,
-    /// No such process (or it has already exited).
     Dead,
-    /// A process exists but it is a different instance: the PID was recycled.
     Reused,
-    /// The process exists but cannot be inspected (access denied).
     Inaccessible,
 }
 
 impl Liveness {
-    /// `true` when the record can no longer belong to a running owner.
     pub fn is_stale(self) -> bool {
         matches!(self, Liveness::Dead | Liveness::Reused)
     }
 }
 
 impl ProcessIdentity {
-    /// Capture the identity of a live process. `None` when the process is gone
-    /// or cannot be inspected.
     pub fn capture(pid: u32) -> Option<Self> {
         match probe(pid) {
             Probe::Born(created_at_ms) => Some(Self { pid, created_at_ms }),
@@ -60,18 +33,11 @@ impl ProcessIdentity {
         classify(Some(*self), self.pid, None)
     }
 
-    /// Wall-clock instant the process started, for display purposes.
     pub fn started_at(&self) -> SystemTime {
         UNIX_EPOCH + Duration::from_millis(self.created_at_ms)
     }
 }
 
-/// Classify a recorded process.
-///
-/// `recorded_at` is when the record was written. It is only used for legacy
-/// records that predate [`ProcessIdentity`]: a process created *after* the
-/// record was written cannot be the owner, which is enough to spot a recycled
-/// PID without any extra field.
 pub fn classify(
     identity: Option<ProcessIdentity>,
     pid: u32,
@@ -88,20 +54,16 @@ pub fn classify(
                     Liveness::Reused
                 };
             }
-            if let Some(recorded_at) = recorded_at {
-                // A fresh process created after the record was written is a
-                // recycled PID, never the original owner.
-                if created_at_ms > epoch_millis(recorded_at).saturating_add(PID_REUSE_GRACE_MS) {
-                    return Liveness::Reused;
-                }
+            if let Some(recorded_at) = recorded_at
+                && created_at_ms > epoch_millis(recorded_at).saturating_add(PID_REUSE_GRACE_MS)
+            {
+                return Liveness::Reused;
             }
             Liveness::Alive
         }
     }
 }
 
-/// Slack when comparing a legacy record timestamp with a process creation time.
-/// They come from different clocks, so a couple of seconds of skew is normal.
 const PID_REUSE_GRACE_MS: u64 = 5_000;
 
 pub fn epoch_millis(time: SystemTime) -> u64 {
@@ -119,10 +81,8 @@ pub fn system_time_from_unix_secs(secs: i64) -> SystemTime {
 }
 
 enum Probe {
-    /// Process exists, with its creation time in Unix epoch milliseconds.
     Born(u64),
     Gone,
-    /// Process may exist but could not be queried (access denied).
     Inaccessible,
 }
 
@@ -162,7 +122,6 @@ fn probe(pid: u32) -> Probe {
 #[cfg(windows)]
 fn filetime_to_epoch_millis(ft: windows_sys::Win32::Foundation::FILETIME) -> u64 {
     let ticks = ((ft.dwHighDateTime as u64) << 32) | ft.dwLowDateTime as u64;
-    // FILETIME counts 100ns intervals since 1601-01-01 UTC.
     (ticks / 10_000).saturating_sub(FILETIME_UNIX_EPOCH_OFFSET_MS)
 }
 
@@ -173,7 +132,6 @@ const FILETIME_UNIX_EPOCH_OFFSET_MS: u64 = 11_644_473_600_000;
 fn probe(pid: u32) -> Probe {
     use std::io::ErrorKind;
 
-    // Guard against invalid or negative pid_t conversions (kill(-pid, 0) targets a pgrp).
     if pid == 0 || pid > i32::MAX as u32 {
         return Probe::Gone;
     }
@@ -188,15 +146,12 @@ fn probe(pid: u32) -> Probe {
         Err(_) => return probe_kill_fallback(pid),
     };
 
-    // Field 2 (comm) is wrapped in parentheses and may contain spaces or ')'.
-    // Everything after the last ')' starts at field 3 (process state).
     let Some(close_paren) = content.rfind(')') else {
         return Probe::Inaccessible;
     };
     let rest = content[close_paren + 1..].trim_start();
     let mut fields = rest.split_whitespace();
 
-    // Field 3: state ('Z' = zombie, 'X'/'x' = dead).
     let Some(state) = fields.next() else {
         return Probe::Inaccessible;
     };
@@ -204,7 +159,6 @@ fn probe(pid: u32) -> Probe {
         return Probe::Gone;
     }
 
-    // Field 22 (starttime in clock ticks since boot) is index 18 after consuming field 3.
     let Some(starttime_str) = fields.nth(18) else {
         return Probe::Inaccessible;
     };

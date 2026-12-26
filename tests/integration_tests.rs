@@ -2,7 +2,6 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Return platform-appropriate shell invocation arguments for running `script`.
 #[cfg(windows)]
 fn shell_args(script: &str) -> [&str; 3] {
     ["cmd.exe", "/c", script]
@@ -13,9 +12,6 @@ fn shell_args(script: &str) -> [&str; 3] {
     ["sh", "-c", script]
 }
 
-/// Isolates each test in its own queue: a private state directory and a private
-/// kernel mutex namespace, so a test can hold, block and jam a queue without
-/// touching the real machine-wide one.
 struct Harness {
     dir: PathBuf,
     namespace: String,
@@ -80,7 +76,6 @@ impl Drop for Harness {
     }
 }
 
-/// A PID that cannot belong to a running process, used to fake a dead owner.
 const DEAD_PID: u32 = u32::MAX - 4;
 
 fn lock_record(pid: u32, identity: Option<(u32, u64)>, start_time: &str) -> String {
@@ -408,7 +403,6 @@ fn test_concurrent_runs_are_serialized() {
         .spawn()
         .expect("spawn first bque run");
 
-    // Wait briefly so the first run acquires the flock before the second starts.
     std::thread::sleep(std::time::Duration::from_millis(150));
 
     let second = harness
@@ -440,11 +434,6 @@ fn test_concurrent_runs_are_serialized() {
     );
 }
 
-// ---------------------------------------------------------------------------
-// Stale-queue recovery: a record whose owner is gone, or whose PID was handed to
-// an unrelated process, must never make the queue look busy.
-// ---------------------------------------------------------------------------
-
 #[test]
 fn test_dead_waiter_is_reaped_and_disappears_from_status() {
     let harness = Harness::new("stale_waiter");
@@ -465,8 +454,6 @@ fn test_dead_waiter_is_reaped_and_disappears_from_status() {
 #[test]
 fn test_recycled_pid_does_not_look_like_an_active_lock() {
     let harness = Harness::new("recycled_lock");
-    // A live PID (ours) that predates the record: the original owner is gone and
-    // the number was recycled, which only the creation time can reveal.
     let me = std::process::id();
     let path = harness.write_state("lock_state.json", &lock_record(me, Some((me, 1)), LONG_AGO));
 
@@ -545,7 +532,6 @@ fn test_dead_lock_holder_does_not_block_new_builds() {
 #[test]
 fn test_legacy_records_without_identity_still_work() {
     let harness = Harness::new("legacy_schema");
-    // Records written by older versions carry no identity and no heartbeat.
     let me = std::process::id();
     let now = chrono::Utc::now().to_rfc3339();
     harness.write_state("lock_state.json", &lock_record(me, None, &now));
@@ -601,10 +587,6 @@ fn test_clean_reports_reaped_records() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("1 waiter(s)"), "got: {stdout}");
 }
-
-// ---------------------------------------------------------------------------
-// Host resource probing & preflight resource guard
-// ---------------------------------------------------------------------------
 
 #[test]
 fn test_probe_human_and_json_output() {
@@ -762,10 +744,6 @@ fn test_run_preflight_passes_when_thresholds_met() {
     );
 }
 
-// ---------------------------------------------------------------------------
-// Budget-based scheduling, yielding, scopes, and execution watchdogs
-// ---------------------------------------------------------------------------
-
 #[test]
 fn test_status_json_includes_budget_and_active_tasks() {
     let harness = Harness::new("budget_json");
@@ -815,7 +793,6 @@ fn test_light_weight_tasks_run_concurrently() {
 
     assert!(first.wait().expect("wait first").success());
     assert!(second.wait().expect("wait second").success());
-    // Two 1.0s light tasks running concurrently should finish well under 1.7s (sequential >= 2.0s).
     assert!(
         started.elapsed() < std::time::Duration::from_millis(1700),
         "expected concurrent light tasks, took {:?}",
@@ -1000,7 +977,6 @@ fn test_stall_timeout_env_override_and_zero_disable() {
         shell_args("sleep 20")
     };
 
-    // Explicit --stall-timeout 0 disables the watchdog even when BQUE_STALL_TIMEOUT=1.
     let ok_out = harness
         .cmd()
         .env("BQUE_STALL_TIMEOUT", "1")
@@ -1014,7 +990,6 @@ fn test_stall_timeout_env_override_and_zero_disable() {
         String::from_utf8_lossy(&ok_out.stderr)
     );
 
-    // Without CLI flag, BQUE_STALL_TIMEOUT=2 terminates the hung task with 124.
     let kill_out = harness
         .cmd()
         .env("BQUE_STALL_TIMEOUT", "2")
@@ -1073,7 +1048,6 @@ fn test_pause_state_pauses_stall_watchdog_and_status_reports_fields() {
         shell_args("sleep 4")
     };
 
-    // Put a synthetic pause_state.json in place using our own PID so reap() keeps it alive.
     let pause_json = serde_json::json!({
         "paused_by_pid": std::process::id(),
         "paused_at": chrono::Utc::now().to_rfc3339(),
@@ -1087,8 +1061,6 @@ fn test_pause_state_pauses_stall_watchdog_and_status_reports_fields() {
     )
     .unwrap();
 
-    // Launch a task that would otherwise hit stall_timeout=2, wait 3s, then remove pause_state.json.
-    // Because we can't admit while pause_state.json exists, write pause_state.json AFTER admission.
     std::fs::remove_file(harness.state_path("pause_state.json")).unwrap();
 
     let mut child = harness
@@ -1098,7 +1070,6 @@ fn test_pause_state_pauses_stall_watchdog_and_status_reports_fields() {
         .spawn()
         .expect("spawn task");
 
-    // Wait for task admission.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         let st = harness.status_json();
@@ -1116,7 +1087,6 @@ fn test_pause_state_pauses_stall_watchdog_and_status_reports_fields() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
 
-    // Simulate host freeze while the task is running.
     std::fs::write(
         harness.state_path("pause_state.json"),
         serde_json::to_string_pretty(&pause_json).unwrap(),

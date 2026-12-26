@@ -19,25 +19,17 @@ use std::time::{Duration, Instant};
 #[cfg(unix)]
 use std::sync::Once;
 
-/// Exit code returned when `--stall-timeout` or `--max-duration` terminates a task.
 pub const WATCHDOG_EXIT_CODE: i32 = 124;
 
 #[cfg(windows)]
-const WIN32_STATUS_NO_MEMORY: i32 = -1073741801; // 0xC0000017
+const WIN32_STATUS_NO_MEMORY: i32 = -1073741801;
 #[cfg(windows)]
-const WIN32_STATUS_COMMITMENT_LIMIT: i32 = -1073741523; // 0xC000012D
+const WIN32_STATUS_COMMITMENT_LIMIT: i32 = -1073741523;
 
-/// Host-normalized CPU percentage below which a task is considered low-activity
-/// for Yielding purposes.
 const YIELD_CPU_THRESHOLD_PCT: f64 = 5.0;
-/// Host-normalized CPU percentage below which a task is considered stalled for
-/// `--stall-timeout` purposes.
 const STALL_CPU_THRESHOLD_PCT: f64 = 0.5;
-/// Base sleep slice for responsive shutdown and watchdog checks (250ms).
 const MONITOR_SLICE: Duration = Duration::from_millis(250);
-/// Fast-path memory pressure evaluation cadence: every 2 slices (500ms).
 const MEMORY_GUARD_EVERY_SLICES: u32 = 2;
-/// Slow-path CPU accounting and StateStorage persistence cadence: every 8 slices (2s).
 const SLOW_PATH_EVERY_SLICES: u32 = 8;
 
 #[cfg(unix)]
@@ -59,7 +51,6 @@ fn install_signal_forwarder() {
     });
 }
 
-/// Configuration for the execution-phase activity monitor and watchdog.
 pub struct MonitorConfig {
     pub storage: StateStorage,
     pub pid: u32,
@@ -130,7 +121,6 @@ fn resolve_program(program: &str) -> std::path::PathBuf {
     Path::new(program).to_path_buf()
 }
 
-/// Absolute working directory recorded in the queue for display.
 pub fn display_cwd(cwd: Option<&Path>) -> String {
     let absolute = match cwd {
         Some(path) if path.is_absolute() => path.to_path_buf(),
@@ -199,8 +189,6 @@ fn execute_child_command_internal(
         use std::os::unix::process::CommandExt;
 
         install_signal_forwarder();
-        // Place the child in its own process group so signals, CPU/memory accounting,
-        // and cleanup reach every descendant compiler process.
         unsafe {
             cmd.pre_exec(|| {
                 if libc::setpgid(0, 0) != 0 {
@@ -305,10 +293,6 @@ fn execute_child_command_internal(
     Ok(exit_code)
 }
 
-/// RAII session tracking a child process tree auto-frozen by Memory Guard.
-/// Guarantees that frozen child processes are resumed and `memory_frozen` is
-/// cleared in `StateStorage` on every exit path (normal exit, thaw, termination,
-/// or panic), preventing orphaned suspended processes.
 struct MemoryFreezeSession {
     storage: StateStorage,
     task_pid: u32,
@@ -412,7 +396,6 @@ fn run_activity_monitor(
             return;
         }
 
-        // Fast path (500ms): lightweight memory pressure evaluation and tiered buffering.
         if slice_count.is_multiple_of(MEMORY_GUARD_EVERY_SLICES) && memory_guard_active {
             let host_frozen = cfg.storage.is_host_frozen();
             if !host_frozen {
@@ -525,7 +508,6 @@ fn run_activity_monitor(
             }
         }
 
-        // Slow path (2s): CPU accounting, StateStorage persistence, and stall watchdog.
         if !slice_count.is_multiple_of(SLOW_PATH_EVERY_SLICES) {
             continue;
         }
@@ -618,7 +600,6 @@ mod tests {
         std::fs::create_dir_all(dir.join("waiters")).expect("create waiters dir");
         std::fs::create_dir_all(dir.join("observers")).expect("create observers dir");
 
-        // Build storage scoped to our temp dir via env var inside a dedicated check.
         let pid = std::process::id();
         let task_path = dir.join("tasks").join(format!("task_{}.json", pid));
         let task = TaskState::record(
@@ -637,13 +618,11 @@ mod tests {
         )
         .expect("write task");
 
-        // Verify memory_frozen defaults to false and serializes cleanly.
         let loaded: TaskState =
             serde_json::from_str(&std::fs::read_to_string(&task_path).expect("read task"))
                 .expect("deserialize task");
         assert!(!loaded.memory_frozen);
 
-        // Verify FreezeGuard disarms cleanly when resumed and on Drop.
         let mut guard = FreezeGuard::new(Vec::new());
         assert_eq!(guard.resume_now().expect("resume empty"), 0);
         drop(guard);

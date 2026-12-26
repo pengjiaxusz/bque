@@ -107,8 +107,6 @@ impl ProcessFreezer {
         }
     }
 
-    /// Suspend a process tree and capture `(pid, created_at_ms)` identities so
-    /// later recovery never resumes an unrelated process after PID reuse.
     pub fn suspend_process_tree_identities(&self, root_pid: u32) -> Result<Vec<ProcessIdentity>> {
         let pids = self.suspend_process_tree(root_pid)?;
         let mut identities = Vec::with_capacity(pids.len());
@@ -165,8 +163,6 @@ impl ProcessFreezer {
         }
     }
 
-    /// Resume only processes whose instance identity still matches, preventing
-    /// signals/resumes from targeting a recycled PID.
     pub fn resume_identities(&self, identities: &[ProcessIdentity]) -> Result<u32> {
         let live_pids: Vec<u32> = identities
             .iter()
@@ -180,8 +176,6 @@ impl ProcessFreezer {
     }
 }
 
-/// RAII guard that guarantees frozen processes are resumed on every exit path
-/// (normal return, error propagation, or panic).
 pub struct FreezeGuard {
     identities: Vec<ProcessIdentity>,
     disarmed: bool,
@@ -284,6 +278,5 @@ fn read_ppid_linux(pid: u32) -> Option<u32> {
     let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid)).ok()?;
     let close_paren = stat.rfind(')')?;
     let rest = stat[close_paren + 1..].trim_start();
-    // After ')': field 3 = state (index 0), field 4 = ppid (index 1).
     rest.split_whitespace().nth(1)?.parse::<u32>().ok()
 }

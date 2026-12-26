@@ -7,43 +7,28 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-/// Total shared host budget units across all active managed tasks.
 pub const BUDGET_TOTAL: u32 = 100;
-/// Maximum seconds an earlier waiter may be bypassed by smaller backfill tasks.
 pub const BACKFILL_STARVATION_SECS: u64 = 60;
 
-/// How often a lock holder refreshes its heartbeat.
 pub const LOCK_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
-/// A lock/task record whose owner cannot be inspected is dropped after this lease.
 pub const LOCK_LEASE: Duration = Duration::from_secs(90);
-/// How often an observer refreshes its heartbeat.
 pub const OBSERVER_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
-/// How often a queued waiter refreshes its heartbeat.
 pub const WAITER_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(2);
-/// A waiter record with an uninspectable owner is dropped after this lease.
 pub const WAITER_LEASE: Duration = Duration::from_secs(300);
-/// How often a benchmark refreshes its heartbeat.
 pub const BENCH_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
-/// Benchmark records have no interactive owner to re-register them, so their
-/// lease only covers the "cannot inspect the process" case.
 pub const BENCH_LEASE: Duration = Duration::from_secs(120);
 
-/// Environment override for the state directory. Used by tests and by
-/// diagnostics that need to inspect an isolated queue.
 pub const STATE_DIR_ENV: &str = "BQUE_STATE_DIR";
 
 fn default_weight() -> u32 {
     BUDGET_TOTAL
 }
 
-/// Live activity state of a managed task.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ActivityState {
-    /// Actively consuming its claimed budget.
     #[default]
     Active,
-    /// Sustained low CPU; temporarily lending its budget to queued waiters.
     Yielding,
 }
 
@@ -56,7 +41,6 @@ impl std::fmt::Display for ActivityState {
     }
 }
 
-/// Per-task state stored in `tasks/task_<pid>.json`.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct TaskState {
     pub pid: u32,
@@ -82,7 +66,6 @@ pub struct TaskState {
     pub stall_secs: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stall_timeout_secs: Option<u64>,
-    /// True while this task is auto-frozen by Memory Guard (distinct from manual `bque pause`).
     #[serde(default)]
     pub memory_frozen: bool,
     #[serde(default)]
@@ -125,7 +108,6 @@ impl TaskState {
         }
     }
 
-    /// Project into the legacy `LockState` shape for backward-compatible JSON.
     pub fn to_legacy_lock_state(&self) -> LockState {
         LockState {
             pid: self.pid,
@@ -152,10 +134,8 @@ pub struct LockState {
     pub priority: String,
     pub cpu_rate: u32,
     pub is_observer: bool,
-    /// Instance identity of `pid`; absent in records written by older versions.
     #[serde(default)]
     pub identity: Option<ProcessIdentity>,
-    /// Last time the owner proved it was still running.
     #[serde(default)]
     pub heartbeat: Option<DateTime<Utc>>,
 }
@@ -208,7 +188,6 @@ pub struct BenchState {
     pub start_time: DateTime<Utc>,
     pub command: String,
     pub description: String,
-    /// Working directory of the benchmark; absent in records written by older versions.
     #[serde(default)]
     pub cwd: String,
     pub frozen_pids: Vec<u32>,
@@ -231,7 +210,6 @@ pub struct PauseState {
     pub keep_observers: bool,
 }
 
-/// What a cleanup pass removed, so callers can report it instead of guessing.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReapReport {
     #[serde(default)]
@@ -297,8 +275,6 @@ impl ReapReport {
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct FullQueueStatus {
-    /// Legacy single-lock field populated from the first active task for
-    /// backward compatibility with existing JSON consumers.
     pub active_lock: Option<LockState>,
     #[serde(default)]
     pub active_tasks: Vec<TaskState>,
@@ -312,7 +288,6 @@ pub struct FullQueueStatus {
     pub pause_state: Option<PauseState>,
     pub waiters: Vec<WaiterState>,
     pub observers: Vec<LockState>,
-    /// Stale records dropped while building this snapshot.
     #[serde(default, skip_serializing_if = "ReapReport::is_empty")]
     pub reaped: ReapReport,
 }
@@ -388,8 +363,6 @@ impl BenchState {
     }
 }
 
-/// Records that carry an owner PID and a heartbeat, so they can be refreshed and
-/// aged out through one code path.
 trait HeartbeatRecord: Serialize + DeserializeOwned {
     fn record_pid(&self) -> u32;
     fn set_heartbeat(&mut self, at: DateTime<Utc>);
@@ -436,12 +409,6 @@ pub struct StateStorage {
     root_dir: PathBuf,
 }
 
-/// Resolve the state directory used for queue records and lock files.
-///
-/// Precedence:
-/// 1. `BQUE_STATE_DIR` environment override.
-/// 2. On Unix, `XDG_RUNTIME_DIR/bque` if set, otherwise `<temp_dir>/bque-<uid>`.
-/// 3. On Windows, `<temp_dir>/bque`.
 pub fn resolve_state_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os(STATE_DIR_ENV)
         && !dir.is_empty()
@@ -519,8 +486,6 @@ impl StateStorage {
         Ok(())
     }
 
-    /// Update a live task's activity metrics, yielding state, optional CPU rate,
-    /// and heartbeat in one atomic write.
     #[allow(clippy::too_many_arguments)]
     pub fn update_task_activity(
         &self,
@@ -551,14 +516,11 @@ impl StateStorage {
         atomic_write(&path, &to_json(&record)?)
     }
 
-    /// Returns true while an active benchmark or manual pause holds the host frozen.
     pub fn is_host_frozen(&self) -> bool {
         self.load_bench_state().ok().flatten().is_some()
             || self.load_pause_state().ok().flatten().is_some()
     }
 
-    /// Persist whether a task is currently auto-frozen by Memory Guard,
-    /// kept distinct from global manual pause (`pause_state.json`).
     pub fn set_task_memory_frozen(&self, pid: u32, memory_frozen: bool) -> Result<()> {
         let path = self.task_file_path(pid);
         let Some(mut record) = load_json_file::<TaskState>(&path) else {
@@ -595,8 +557,6 @@ impl StateStorage {
         Ok(tasks)
     }
 
-    /// Sum of `weight` across tasks currently in `Active` state (Yielding tasks
-    /// lend their budget and contribute 0).
     pub fn effective_budget_used(tasks: &[TaskState]) -> u32 {
         tasks
             .iter()
@@ -605,7 +565,6 @@ impl StateStorage {
             .sum()
     }
 
-    /// Total host CPU percentage currently consumed by all active managed tasks.
     pub fn total_active_cpu_pct(&self) -> f64 {
         let tasks = self.list_active_tasks().unwrap_or_default();
         tasks
@@ -615,8 +574,6 @@ impl StateStorage {
             .clamp(0.0, 100.0)
     }
 
-    /// Evaluate whether waiter `my_pid` with `(weight, scope)` can be admitted
-    /// right now under Budget, Scope, and Bounded Backfill rules.
     pub fn can_admit(&self, my_pid: u32, weight: u32, scope: Option<&str>) -> Result<bool> {
         if self.load_bench_state()?.is_some() || self.load_pause_state()?.is_some() {
             return Ok(false);
@@ -658,8 +615,6 @@ impl StateStorage {
         self.touch::<BenchState>(self.bench_file_path(), pid)
     }
 
-    /// Refresh an observer record. Like the lock, the writable path is the PID
-    /// file itself, so a forced cleanup cannot be resurrected by a heartbeat.
     pub fn touch_observer(&self, pid: u32) -> Result<()> {
         self.touch::<LockState>(self.observer_file_path(pid), pid)
     }
@@ -774,8 +729,6 @@ impl StateStorage {
         })
     }
 
-    /// Drop every record whose owner is provably gone, however it is proved.
-    /// Also unfreezes any processes left suspended by a crashed benchmark.
     pub fn reap(&self) -> Result<ReapReport> {
         let mut report = ReapReport::default();
 
@@ -813,8 +766,6 @@ impl StateStorage {
         Ok(report)
     }
 
-    /// Emergency recovery: clear every record that can make the queue look busy,
-    /// including owners that still look alive, and resume any frozen processes.
     pub fn force_clear(&self) -> Result<ReapReport> {
         let mut report = self.reap()?;
 
@@ -924,7 +875,6 @@ impl StateStorage {
     }
 }
 
-/// Pure admission logic used by `StateStorage::can_admit` and unit tests.
 pub fn evaluate_admission(
     active_tasks: &[TaskState],
     waiters: &[WaiterState],
@@ -933,7 +883,6 @@ pub fn evaluate_admission(
     scope: Option<&str>,
     now: DateTime<Utc>,
 ) -> bool {
-    // 1. Scope mutual exclusion holds regardless of Budget or Yielding state.
     if let Some(req_scope) = scope
         && active_tasks
             .iter()
@@ -942,13 +891,11 @@ pub fn evaluate_admission(
         return false;
     }
 
-    // 2. Budget check: Yielding tasks lend their budget (contribute 0).
     let effective_used = StateStorage::effective_budget_used(active_tasks);
     if effective_used.saturating_add(weight) > BUDGET_TOTAL {
         return false;
     }
 
-    // 3. FIFO + bounded backfill: check waiters ahead of us in queue order.
     let mut sorted: Vec<&WaiterState> = waiters.iter().collect();
     sorted.sort_by_key(|w| w.queued_at);
 
@@ -956,13 +903,9 @@ pub fn evaluate_admission(
         if earlier.pid == my_pid {
             break;
         }
-        // Same-scope earlier waiter always takes strict FIFO precedence.
         if scope.is_some() && earlier.scope.as_deref() == scope {
             return false;
         }
-        // An earlier waiter blocked by an active task holding its own Scope
-        // cannot run regardless of Budget; do not let it head-of-line block
-        // independent Scopes from backfilling (even past BACKFILL_STARVATION_SECS).
         let earlier_scope_busy = earlier
             .scope
             .as_deref()
@@ -970,12 +913,10 @@ pub fn evaluate_admission(
         if earlier_scope_busy {
             continue;
         }
-        // If an earlier budget-waiting waiter has waited past the starvation cap, block backfill.
         let waited_secs = (now.timestamp() - earlier.queued_at.timestamp()).max(0) as u64;
         if waited_secs >= BACKFILL_STARVATION_SECS {
             return false;
         }
-        // If the earlier waiter could also fit right now, let it go first.
         if effective_used.saturating_add(earlier.weight) <= BUDGET_TOTAL {
             return false;
         }
@@ -1044,11 +985,6 @@ fn bench_record_is_live(state: &BenchState) -> bool {
     )
 }
 
-/// Decide whether a record still belongs to a running owner.
-///
-/// Identity match wins. When the process cannot be inspected at all, the
-/// heartbeat lease decides instead, so a record can still age out without ever
-/// touching the process.
 fn record_is_live(
     identity: Option<ProcessIdentity>,
     pid: u32,
@@ -1064,7 +1000,6 @@ fn record_is_live(
                 let age = Utc::now().signed_duration_since(at);
                 age.to_std().map(|age| age <= lease).unwrap_or(true)
             }
-            // Legacy record with no heartbeat: nothing to age it by, keep it.
             None => true,
         },
     }
@@ -1218,7 +1153,6 @@ mod tests {
         let now = Utc::now();
         let active = vec![sample_task(10, 50, None, ActivityState::Active)];
 
-        // Head-of-line heavy waiter waited 10s (< 60s): light waiter may backfill.
         let waiters_fresh = vec![
             sample_waiter(20, 100, None, now - chrono::Duration::seconds(10)),
             sample_waiter(30, 25, None, now - chrono::Duration::seconds(2)),
@@ -1232,7 +1166,6 @@ mod tests {
             now
         ));
 
-        // Head-of-line heavy waiter waited 65s (>= 60s): backfill is blocked.
         let waiters_starving = vec![
             sample_waiter(20, 100, None, now - chrono::Duration::seconds(65)),
             sample_waiter(30, 25, None, now - chrono::Duration::seconds(2)),
@@ -1250,15 +1183,11 @@ mod tests {
     #[test]
     fn scope_blocked_waiter_past_starvation_cap_allows_independent_scope_backfill() {
         let now = Utc::now();
-        // Active task in repo-a is Yielding (effective budget 0/100).
         let active = vec![sample_task(10, 50, Some("repo-a"), ActivityState::Yielding)];
-        // Waiter #1 in repo-a has waited 215s (>= 60s) because repo-a's Scope is busy.
-        // Waiter #2 in repo-b has waited 136s and has an independent Scope.
         let waiters = vec![
             sample_waiter(20, 50, Some("repo-a"), now - chrono::Duration::seconds(215)),
             sample_waiter(30, 50, Some("repo-b"), now - chrono::Duration::seconds(136)),
         ];
-        // Waiter #1 is still blocked by Scope A.
         assert!(!evaluate_admission(
             &active,
             &waiters,
@@ -1267,7 +1196,6 @@ mod tests {
             Some("repo-a"),
             now
         ));
-        // Waiter #2 in Scope B must be admitted instead of head-of-line blocked.
         assert!(evaluate_admission(
             &active,
             &waiters,
@@ -1345,7 +1273,6 @@ mod tests {
         assert_eq!(tasks.len(), 1);
         assert!(tasks[0].memory_frozen);
 
-        // Slow-path activity updates must preserve memory_frozen state.
         storage
             .update_task_activity(
                 pid,

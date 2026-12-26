@@ -109,7 +109,6 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
     let desc = args.desc.clone().unwrap_or_else(|| args.command.join(" "));
     let current_dir_str = crate::runner::display_cwd(args.cwd.as_deref());
 
-    // Check reentrancy: if already running inside an active bque session, pass through directly
     let is_reentrant = std::env::var("BQUE_ACTIVE_PID")
         .ok()
         .and_then(|s| s.parse::<u32>().ok())
@@ -120,7 +119,6 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         return execute_child_command(&args.command, args.cwd.as_deref(), None);
     }
 
-    // Calculate initial CPU rate (excluding active bque tasks so we don't self-throttle)
     let target_rate = if let Some(rate) = args.cpu_rate {
         rate
     } else {
@@ -250,14 +248,12 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         }
     }
 
-    // Remove the active task/observer record on every exit path, including errors and panics.
     let _record_guard = ActiveRecordGuard {
         storage: storage.clone(),
         pid: my_pid,
         observer: args.observer,
     };
 
-    // Set process priority class (BelowNormal by default)
     if let Err(e) = apply_process_priority(args.priority) {
         eprintln!(
             "{} Warning: Failed to set priority {:?}: {}",
@@ -267,7 +263,6 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         );
     }
 
-    // Set core affinity if requested
     if let Some(spec) = &args.cores {
         let topo = CpuTopology::query();
         match topo.parse_affinity_spec(spec) {
@@ -288,14 +283,10 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         }
     }
 
-    // Initialize Job Object with CPU rate and optional memory limit
     let job_object = match JobObject::create(None) {
         Ok(job) => {
             let _ = job.set_cpu_rate(target_rate, args.hard_cap);
             if let Some(max_mem) = effective_max_memory {
-                // Keep a modest kernel commit cushion above the watchdog cap so
-                // gradual allocators are caught with full Memory Guard diagnostics
-                // and exit 137 while sudden spikes remain kernel-bounded.
                 let kernel_cap = max_mem.saturating_add((max_mem / 4).max(4 * 1024 * 1024));
                 if let Err(e) = job.set_memory_limit(kernel_cap) {
                     eprintln!(
@@ -317,7 +308,6 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         }
     };
 
-    // Start dynamic governor if enabled and no fixed rate specified
     let _governor = if !args.no_governor && args.cpu_rate.is_none() {
         job_object.as_ref().map(|job| {
             GovernorWorker::start(
@@ -334,7 +324,6 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
         None
     };
 
-    // Pass environment variable for reentrant calls
     unsafe {
         std::env::set_var("BQUE_ACTIVE_PID", my_pid.to_string());
     }
@@ -367,7 +356,6 @@ pub fn handle_run(args: RunArgs) -> Result<i32> {
     Ok(exit_code)
 }
 
-/// Ensures a waiter file is removed if admission times out or errors.
 struct WaiterCleanupGuard {
     storage: StateStorage,
     pid: u32,
@@ -379,7 +367,6 @@ impl Drop for WaiterCleanupGuard {
     }
 }
 
-/// Removes the active task/observer record when the build ends, however it ends.
 struct ActiveRecordGuard {
     storage: StateStorage,
     pid: u32,
@@ -598,10 +585,6 @@ fn resolve_auto_scope(cwd: Option<&Path>) -> Option<String> {
     resolve_auto_scope_with_target_dir(cwd, target_dir.as_deref())
 }
 
-/// Resolve the effective stall timeout in seconds.
-///
-/// Precedence for non-observer tasks: CLI `--stall-timeout` > `BQUE_STALL_TIMEOUT` > `300s`.
-/// A value of `0` disables the stall watchdog (`None`). Observer tasks always return `None`.
 pub fn resolve_stall_timeout(
     cli_value: Option<u64>,
     observer: bool,
@@ -644,10 +627,6 @@ pub fn resolve_stall_timeout(
     Some(DEFAULT_STALL_TIMEOUT_SECS)
 }
 
-/// Resolve the optional per-task memory cap in bytes.
-///
-/// Precedence: CLI `--max-memory` > `BQUE_MAX_MEMORY` > `None`.
-/// A value of `0` disables the cap (`None`). Applies to both normal and `--observer` tasks.
 pub fn resolve_max_memory(
     cli_value: Option<u64>,
     env_override: Option<&str>,
@@ -678,11 +657,6 @@ pub fn resolve_max_memory(
     None
 }
 
-/// Resolve the host available RAM floor for the dynamic memory-pressure watchdog.
-///
-/// Precedence for non-observer tasks: CLI `--min-free-memory`, then `BQUE_MIN_FREE_MEMORY`,
-/// then the fixed 512 MiB baseline floor. A value of `0` disables the watchdog (`None`).
-/// Observer tasks are exempt by default and return `None`.
 pub fn resolve_min_free_memory(
     cli_value: Option<u64>,
     observer: bool,
@@ -771,7 +745,6 @@ mod stall_timeout_tests {
         let gib = 1024 * 1024 * 1024;
         let mib = 1024 * 1024;
 
-        // Per-task --max-memory
         assert_eq!(resolve_max_memory(None, None, &theme), None);
         assert_eq!(resolve_max_memory(Some(0), Some("512M"), &theme), None);
         assert_eq!(
@@ -785,7 +758,6 @@ mod stall_timeout_tests {
         assert_eq!(resolve_max_memory(None, Some("0"), &theme), None);
         assert_eq!(resolve_max_memory(None, Some("invalid"), &theme), None);
 
-        // Dynamic --min-free-memory (fixed 512 MiB baseline regardless of total RAM)
         assert_eq!(
             resolve_min_free_memory(None, false, None, 16 * gib, &theme),
             Some(512 * mib)

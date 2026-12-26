@@ -5,18 +5,12 @@ use windows_sys::Win32::Foundation::FILETIME;
 #[cfg(windows)]
 use windows_sys::Win32::System::Threading::GetSystemTimes;
 
-/// Configuration for the system activity and CPU contention governor.
 #[derive(Debug, Clone)]
 pub struct ActivityGovernorConfig {
-    /// Target CPU rate during heavy external contention (percentage 1-100)
     pub heavy_contention_rate: u32,
-    /// Target CPU rate during moderate external load (percentage 1-100)
     pub moderate_contention_rate: u32,
-    /// Target CPU rate when external system load is idle (percentage 1-100)
     pub idle_rate: u32,
-    /// Threshold for moderate external contention (0.0 - 1.0, default 0.45 / 45%)
     pub moderate_threshold: f64,
-    /// Threshold for heavy external contention (0.0 - 1.0, default 0.75 / 75%)
     pub heavy_threshold: f64,
 }
 
@@ -56,7 +50,6 @@ fn read_linux_cpu_times() -> Option<(u64, u64)> {
     Some((idle, total))
 }
 
-/// Samples the overall system CPU utilization over a brief measurement window.
 pub fn sample_system_cpu_load(sample_duration: Duration) -> Option<f64> {
     #[cfg(windows)]
     unsafe {
@@ -115,8 +108,6 @@ pub fn sample_system_cpu_load(sample_duration: Duration) -> Option<f64> {
     }
 }
 
-/// Evaluate the recommended host CPU budget rate given total host load and the
-/// CPU fraction already consumed by active managed bque tasks.
 pub fn compute_rate_from_external_load(
     config: &ActivityGovernorConfig,
     total_system_load: f64,
@@ -133,8 +124,6 @@ pub fn compute_rate_from_external_load(
     }
 }
 
-/// Split `host_rate` proportionally when oversubscription (`total_active_weight > 100`)
-/// is in effect.
 pub fn apply_oversubscription_share(
     host_rate: u32,
     my_weight: u32,
@@ -149,8 +138,6 @@ pub fn apply_oversubscription_share(
     scaled.clamp(10, 100)
 }
 
-/// Dynamically evaluates the recommended CPU rate limit based on real-time
-/// external system contention (excluding `bque_cpu_pct`).
 pub fn evaluate_target_cpu_rate_excluding(
     config: &ActivityGovernorConfig,
     bque_cpu_pct: f64,
@@ -181,13 +168,9 @@ mod tests {
     #[test]
     fn test_external_load_subtracts_bque_self_cpu() {
         let config = ActivityGovernorConfig::default();
-        // Host is at 85% CPU, all 85% from bque itself -> external is 0% -> stay at 100%.
         assert_eq!(compute_rate_from_external_load(&config, 0.85, 85.0), 100);
-        // Host is at 50% CPU, 20% from bque -> external is 30% (< 45%) -> stay at 100%.
         assert_eq!(compute_rate_from_external_load(&config, 0.50, 20.0), 100);
-        // Host is at 75% CPU, 20% from bque -> external is 55% (>= 45%) -> throttle to 80%.
         assert_eq!(compute_rate_from_external_load(&config, 0.75, 20.0), 80);
-        // Host is at 95% CPU, 15% from bque -> external is 80% (>= 75%) -> throttle to 35%.
         assert_eq!(compute_rate_from_external_load(&config, 0.95, 15.0), 35);
     }
 

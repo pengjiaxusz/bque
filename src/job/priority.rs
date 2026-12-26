@@ -9,9 +9,6 @@ use windows_sys::Win32::System::Threading::{
     ProcessPowerThrottling, SetPriorityClass, SetProcessInformation,
 };
 
-/// Opt out of Windows 11 EcoQoS / execution-speed power throttling so hybrid
-/// Intel/AMD schedulers do not confine non-idle background builds to E-cores.
-/// Child processes inherit this state automatically on Windows.
 #[cfg(windows)]
 unsafe fn configure_windows_eco_qos(enable_eco_qos: bool) {
     let mut state: PROCESS_POWER_THROTTLING_STATE = unsafe { std::mem::zeroed() };
@@ -49,8 +46,6 @@ pub fn apply_process_priority(priority: PriorityArg) -> Result<()> {
             return Err(anyhow!("Failed to set process priority to {:?}", priority));
         }
 
-        // Explicitly disable EcoQoS for non-idle priorities so Windows 11
-        // Thread Director utilizes both P-cores and E-cores for background builds.
         configure_windows_eco_qos(matches!(priority, PriorityArg::Idle));
         Ok(())
     }
@@ -77,8 +72,6 @@ pub fn apply_process_priority(priority: PriorityArg) -> Result<()> {
 
         #[cfg(target_os = "linux")]
         if matches!(priority, PriorityArg::Idle) {
-            // Best-effort idle I/O scheduling class (IOPRIO_CLASS_IDLE = 3,
-            // IOPRIO_WHO_PROCESS = 1). Ignore failures in restricted containers.
             const IOPRIO_WHO_PROCESS: libc::c_long = 1;
             const IOPRIO_CLASS_IDLE: libc::c_long = 3;
             const IOPRIO_CLASS_SHIFT: u32 = 13;

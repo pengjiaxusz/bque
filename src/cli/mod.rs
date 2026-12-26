@@ -1,13 +1,9 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
-/// Default CPU stall timeout in seconds for non-observer `bque run` tasks.
 pub const DEFAULT_STALL_TIMEOUT_SECS: u64 = 300;
-/// Environment variable overriding the default CPU stall timeout in seconds.
 pub const STALL_TIMEOUT_ENV: &str = "BQUE_STALL_TIMEOUT";
-/// Environment variable overriding the optional per-task memory cap.
 pub const MAX_MEMORY_ENV: &str = "BQUE_MAX_MEMORY";
-/// Environment variable overriding the dynamic host-pressure memory floor.
 pub const MIN_FREE_MEMORY_ENV: &str = "BQUE_MIN_FREE_MEMORY";
 
 const KIB: u64 = 1024;
@@ -15,9 +11,6 @@ const MIB: u64 = 1024 * KIB;
 const GIB: u64 = 1024 * MIB;
 const TIB: u64 = 1024 * GIB;
 
-/// Parse a human-readable byte size (e.g. `512M`, `4G`, `2GiB`, `1024K`, `0`).
-/// Accepts raw byte counts or binary-unit suffixes (`B`, `K`/`KB`/`KiB`,
-/// `M`/`MB`/`MiB`, `G`/`GB`/`GiB`, `T`/`TB`/`TiB`), case-insensitive.
 pub fn parse_byte_size(raw: &str) -> Result<u64, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -80,7 +73,6 @@ pub fn parse_byte_size(raw: &str) -> Result<u64, String> {
     }
 }
 
-/// Format a byte count into a compact human-readable binary unit string.
 pub fn format_bytes(bytes: u64) -> String {
     if bytes >= GIB {
         format!("{:.2} GiB", bytes as f64 / GIB as f64)
@@ -93,8 +85,6 @@ pub fn format_bytes(bytes: u64) -> String {
     }
 }
 
-/// Parse `--weight` accepting either named tiers (`light`, `medium`, `heavy`)
-/// or an explicit integer in `1..=100`.
 pub fn parse_weight(raw: &str) -> Result<u32, String> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "light" => Ok(25),

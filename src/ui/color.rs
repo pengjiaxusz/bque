@@ -185,10 +185,6 @@ pub fn truncate_str(s: &str, max_chars: usize) -> String {
     }
 }
 
-/// Shorten a path without losing its tail: `E:\D\...\dunting-qt\worktrees\a`.
-///
-/// The trailing segments name the project and worktree, which is exactly what
-/// identifies a task, so they are kept while the middle is elided.
 pub fn compact_path(path: &str, max_chars: usize) -> String {
     if path.chars().count() <= max_chars {
         return path.to_string();
@@ -205,8 +201,7 @@ pub fn compact_path(path: &str, max_chars: usize) -> String {
     let mut tail: Vec<&str> = Vec::new();
     let mut tail_len = 0usize;
     for segment in segments.iter().skip(1).rev() {
-        let cost = segment.chars().count() + 1; // separator + segment
-        // 5 chars reserved for the elision marker: head + "\...\".
+        let cost = segment.chars().count() + 1;
         if head_len + 5 + tail_len + cost > max_chars {
             break;
         }

@@ -30,7 +30,6 @@ impl GovernorWorker {
         let thread_handle = thread::spawn(move || {
             let mut last_rate = initial_rate;
             while !stop_clone.load(Ordering::Relaxed) {
-                // Sleep in short slices so shutdown on Drop is responsive.
                 for _ in 0..10 {
                     thread::sleep(Duration::from_millis(500));
                     if stop_clone.load(Ordering::Relaxed) {

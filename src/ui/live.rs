@@ -51,7 +51,6 @@ impl LiveProgressReporter {
             let _ = stdout.flush();
             self.last_line_count = lines.len();
         } else {
-            // Non-TTY / CI mode: event-driven + sparse heartbeat
             let pos = status
                 .waiters
                 .iter()

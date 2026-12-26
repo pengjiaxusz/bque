@@ -12,14 +12,10 @@ use windows_sys::Win32::Foundation::{
 #[cfg(windows)]
 use windows_sys::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
 
-/// Base names of the global kernel mutexes. The session-local `Local\` prefix
-/// makes them per-remote-session, which is what the queue wants.
 pub const BUILD_MUTEX_BASE: &str = "Bque_Global_Build_Lock";
 pub const COORD_MUTEX_BASE: &str = "Bque_Coord_Lock";
 pub const BENCH_MUTEX_BASE: &str = "Bque_Benchmark_Lock";
 
-/// Namespace override used by tests (and by parallel experiments) so they can
-/// hold a private queue instead of the machine-wide one.
 pub const MUTEX_NAMESPACE_ENV: &str = "BQUE_MUTEX_NAMESPACE";
 
 #[allow(dead_code)]
@@ -76,8 +72,6 @@ impl Drop for NamedMutexGuard {
         #[cfg(unix)]
         {
             use std::os::unix::io::AsRawFd;
-            // Explicitly unlock before closing; keep the lock file on disk to
-            // avoid flock inode races between concurrent waiters.
             unsafe {
                 libc::flock(self.file.as_raw_fd(), libc::LOCK_UN);
             }

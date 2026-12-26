@@ -42,9 +42,6 @@ impl Drop for Harness {
     }
 }
 
-/// Child helper invoked by `test_memory_guard_terminates_over_cap_with_exit_137`.
-/// Returns immediately when `BQUE_TEST_ALLOC_MB` is unset so normal test runs
-/// finish in <1ms without allocating.
 #[test]
 fn helper_allocate_memory() {
     let Ok(mb_str) = std::env::var("BQUE_TEST_ALLOC_MB") else {
@@ -58,14 +55,12 @@ fn helper_allocate_memory() {
             break;
         }
         buf.resize(1024 * 1024, 0u8);
-        // Touch every 4 KiB page so Linux faults pages into RSS and Windows commits them.
         for byte in buf.iter_mut().step_by(4096) {
             *byte = 1;
         }
         chunks.push(buf);
         std::thread::sleep(Duration::from_millis(40));
     }
-    // Hold the allocation so the 2s monitor observes it and terminates the tree.
     std::thread::sleep(Duration::from_secs(15));
     std::hint::black_box(&chunks);
 }

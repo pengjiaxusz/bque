@@ -44,8 +44,6 @@ pub struct HostProbe {
     pub default_weight: u32,
 }
 
-/// Lightweight, disk-free snapshot of host physical memory, commit headroom,
-/// and OS-level memory pressure signals.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct HostMemorySnapshot {
     pub total_phys_bytes: u64,
@@ -67,7 +65,6 @@ struct MemorySnapshot {
     swap_available_mb: u64,
 }
 
-/// Classify a host into `light`, `standard`, or `heavy` based on CPU, RAM, and swap.
 pub fn classify_tier(logical_cores: usize, total_ram_mb: u64, swap_total_mb: u64) -> ResourceTier {
     if logical_cores <= 4 || (total_ram_mb < 10_240 && swap_total_mb == 0) {
         ResourceTier::Light
@@ -78,7 +75,6 @@ pub fn classify_tier(logical_cores: usize, total_ram_mb: u64, swap_total_mb: u64
     }
 }
 
-/// Compute a conservative recommended parallel build job count (`-j`).
 pub fn recommend_build_jobs(logical_cores: usize, total_ram_mb: u64, tier: ResourceTier) -> usize {
     let cores = logical_cores.max(1);
     let mem_cap = (total_ram_mb / 2048).max(1) as usize;
@@ -90,8 +86,6 @@ pub fn recommend_build_jobs(logical_cores: usize, total_ram_mb: u64, tier: Resou
     core_target.min(mem_cap).max(1)
 }
 
-/// Compute the default number of concurrent builds allowed on this host
-/// based on logical CPU cores and total RAM, with no arbitrary upper cap.
 pub fn recommend_default_slots(
     logical_cores: usize,
     total_ram_mb: u64,
@@ -105,13 +99,11 @@ pub fn recommend_default_slots(
     core_slots.min(ram_slots).max(1)
 }
 
-/// Convert a default slot count into a per-task weight within the 100-unit budget pool.
 pub fn default_weight_for_slots(slots: usize) -> u32 {
     let s = slots.max(1) as u32;
     (100 / s).max(1)
 }
 
-/// Collect a complete cross-platform host resource profile.
 pub fn probe_host(path: Option<&Path>) -> Result<HostProbe> {
     let logical_cores = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -140,8 +132,6 @@ pub fn probe_host(path: Option<&Path>) -> Result<HostProbe> {
     })
 }
 
-/// Query host physical memory, commit headroom, and OS pressure signals without
-/// touching disk/filesystem stats.
 pub fn query_host_memory() -> Result<HostMemorySnapshot> {
     #[cfg(target_os = "linux")]
     {
@@ -191,8 +181,6 @@ pub fn query_host_memory() -> Result<HostMemorySnapshot> {
     }
 }
 
-/// Evaluate preflight thresholds against a probed host profile.
-/// Returns a list of human-readable violation descriptions (empty when all checks pass).
 pub fn evaluate_preflight(
     probe: &HostProbe,
     min_cores: Option<usize>,
@@ -218,7 +206,6 @@ pub fn evaluate_preflight(
     violations
 }
 
-/// Format a concise human-readable summary of the host resource profile.
 pub fn format_probe_summary(probe: &HostProbe, theme: &ColorTheme) -> String {
     let tier_label = match probe.tier {
         ResourceTier::Light => theme.bold_yellow("light"),
@@ -449,9 +436,6 @@ fn memory_snapshot_from_windows_status(
     total_page_file: u64,
     avail_page_file: u64,
 ) -> MemorySnapshot {
-    // On Windows, `ullTotalPageFile` is the commit limit (RAM + pagefile) and
-    // `ullAvailPageFile` is remaining commit headroom, NOT `avail_phys + avail_pagefile`.
-    // Never subtract `ullAvailPhys` from `ullAvailPageFile`.
     let swap_total_bytes = total_page_file.saturating_sub(total_phys);
     let swap_avail_bytes = avail_page_file.min(swap_total_bytes);
 
@@ -468,9 +452,6 @@ const WINDOWS_LOW_MEM_COOLDOWN: Duration = Duration::from_secs(5);
 #[cfg(any(windows, test))]
 const WINDOWS_LOW_MEM_RELEASE_AVAIL_PHYS_BYTES: u64 = 512 * BYTES_PER_MB;
 
-/// Rising-edge latch with a 5s hysteresis cooldown for Windows
-/// `LowMemoryResourceNotification`. Releases only when the kernel signal
-/// clears, the cooldown has elapsed, and physical RAM exceeds 512 MiB.
 #[cfg(any(windows, test))]
 #[derive(Clone, Copy, Debug, Default)]
 struct WindowsLowMemLatch {
@@ -763,7 +744,6 @@ mod tests {
     fn test_classify_tier_light_on_low_ram_without_swap() {
         assert_eq!(classify_tier(8, 8_192, 0), ResourceTier::Light);
         assert_eq!(classify_tier(8, 10_239, 0), ResourceTier::Light);
-        // With swap present and >4 cores, it moves up to standard.
         assert_eq!(classify_tier(8, 8_192, 2_048), ResourceTier::Standard);
     }
 
@@ -781,7 +761,6 @@ mod tests {
         assert_eq!(recommend_build_jobs(2, 4_096, ResourceTier::Light), 1);
         assert_eq!(recommend_build_jobs(4, 8_192, ResourceTier::Light), 2);
         assert_eq!(recommend_build_jobs(8, 16_384, ResourceTier::Standard), 6);
-        // Low RAM caps jobs below core count.
         assert_eq!(recommend_build_jobs(8, 4_096, ResourceTier::Standard), 2);
         assert_eq!(recommend_build_jobs(16, 32_768, ResourceTier::Heavy), 14);
     }
@@ -852,10 +831,8 @@ full avg10=3.75 avg60=1.10 avg300=0.00 total=45678
             some_total_us: Some(1_000_000),
             full_total_us: Some(200_000),
         };
-        // First sample has no previous state -> None deltas.
         assert_eq!(update_psi_delta(&mut state, s0, t0), (None, None));
 
-        // 500ms later: +150ms some stall (30%), +80ms full stall (16%).
         let t1 = t0 + Duration::from_millis(500);
         let s1 = ParsedLinuxPsi {
             some_avg10: Some(1.0),
@@ -867,7 +844,6 @@ full avg10=3.75 avg60=1.10 avg300=0.00 total=45678
         assert!((some_d.expect("some delta") - 30.0).abs() < 1e-6);
         assert!((full_d.expect("full delta") - 16.0).abs() < 1e-6);
 
-        // Same timestamp (zero elapsed) degrades safely to None.
         assert_eq!(update_psi_delta(&mut state, s1, t1), (None, None));
     }
 
@@ -878,22 +854,16 @@ full avg10=3.75 avg60=1.10 avg300=0.00 total=45678
         let high_avail = 2048 * BYTES_PER_MB;
         let low_avail = 400 * BYTES_PER_MB;
 
-        // Initially unlatched.
         assert!(!latch.update(false, high_avail, t0));
 
-        // Rising edge immediately latches.
         assert!(latch.update(true, low_avail, t0));
 
-        // Kernel signal clears at +2s, but cooldown (5s) has not elapsed -> stays latched.
         assert!(latch.update(false, high_avail, t0 + Duration::from_secs(2)));
 
-        // At +5s, cooldown elapsed, but avail_phys <= 512 MiB -> stays latched.
         assert!(latch.update(false, 512 * BYTES_PER_MB, t0 + Duration::from_secs(5)));
 
-        // At +5s with avail_phys > 512 MiB -> releases latch.
         assert!(!latch.update(false, 513 * BYTES_PER_MB, t0 + Duration::from_secs(5)));
 
-        // Re-triggering latches again and resets cooldown timer.
         let t1 = t0 + Duration::from_secs(6);
         assert!(latch.update(true, high_avail, t1));
         assert!(latch.update(false, high_avail, t1 + Duration::from_secs(4)));
@@ -903,8 +873,6 @@ full avg10=3.75 avg60=1.10 avg300=0.00 total=45678
     #[test]
     fn test_windows_memory_status_does_not_subtract_avail_phys() {
         let gib = 1024 * BYTES_PER_MB;
-        // 16 GiB RAM (10 GiB avail), 20 GiB commit limit (4 GiB pagefile), 8 GiB avail commit.
-        // The old bug did `8 GiB - 10 GiB = 0` for swap_avail_bytes.
         let snap = memory_snapshot_from_windows_status(16 * gib, 10 * gib, 20 * gib, 8 * gib);
         assert_eq!(snap.total_ram_mb, 16 * 1024);
         assert_eq!(snap.available_ram_mb, 10 * 1024);
@@ -966,31 +934,25 @@ full avg10=3.75 avg60=1.10 avg300=0.00 total=45678
 
     #[test]
     fn test_recommend_default_slots_and_weights() {
-        // Light tier stays serial
         assert_eq!(recommend_default_slots(4, 32_768, ResourceTier::Light), 1);
         assert_eq!(default_weight_for_slots(1), 100);
 
-        // 8T / 32GB -> 2 slots (weight 50)
         assert_eq!(
             recommend_default_slots(8, 32_768, ResourceTier::Standard),
             2
         );
         assert_eq!(default_weight_for_slots(2), 50);
 
-        // 20T / 16GB -> capped by 12 GiB/slot RAM budget to 1 slot (weight 100)
         assert_eq!(
             recommend_default_slots(20, 16_384, ResourceTier::Standard),
             1
         );
 
-        // 20T / 24GB -> 2 slots (weight 50)
         assert_eq!(recommend_default_slots(20, 24_576, ResourceTier::Heavy), 2);
 
-        // 20T / 32GB -> 2 slots (weight 50)
         assert_eq!(recommend_default_slots(20, 32_768, ResourceTier::Heavy), 2);
         assert_eq!(default_weight_for_slots(2), 50);
 
-        // 64T / 128GB -> 10 slots (weight 10), no arbitrary upper cap
         assert_eq!(
             recommend_default_slots(64, 131_072, ResourceTier::Heavy),
             10

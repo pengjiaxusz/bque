@@ -27,7 +27,6 @@ pub fn run_benchmark(args: BenchArgs) -> Result<i32> {
 
     let my_pid = std::process::id();
 
-    // Check reentrancy: if already running inside an active bque session, pass through directly
     let is_reentrant = std::env::var("BQUE_ACTIVE_PID")
         .ok()
         .and_then(|s| s.parse::<u32>().ok())
@@ -62,7 +61,6 @@ pub fn run_benchmark(args: BenchArgs) -> Result<i32> {
     })?;
     reporter.finish_bench_acquired(start_wait.elapsed().as_secs());
 
-    // Suspend all active managed tasks and observers when requested.
     let mut frozen_identities: Vec<ProcessIdentity> = Vec::new();
     if args.freeze_builds {
         let active_tasks = storage.list_active_tasks().unwrap_or_default();
@@ -107,8 +105,6 @@ pub fn run_benchmark(args: BenchArgs) -> Result<i32> {
         }
     }
 
-    // Declare RAII guards before saving state / spawning child so every exit
-    // path (error, panic, or normal return) resumes frozen trees and clears state.
     let mut freeze_guard = FreezeGuard::new(frozen_identities.clone());
     let state = BenchState::record(
         my_pid,
@@ -123,7 +119,6 @@ pub fn run_benchmark(args: BenchArgs) -> Result<i32> {
     };
     let _heartbeat = StateHeartbeat::start_bench(storage.clone(), state.pid);
 
-    // Apply benchmark priority (default: High)
     if let Err(e) = apply_process_priority(args.priority) {
         eprintln!(
             "{} Warning: Failed to set benchmark priority: {}",
@@ -138,7 +133,6 @@ pub fn run_benchmark(args: BenchArgs) -> Result<i32> {
         );
     }
 
-    // Apply core affinity if requested (e.g. p-cores)
     if let Some(spec) = &args.cores {
         let topo = CpuTopology::query();
         match topo.parse_affinity_spec(spec) {

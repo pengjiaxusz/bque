@@ -6,8 +6,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-/// How often the worker wakes up. Kept short so shutdown is prompt; the actual
-/// heartbeat cadence is the interval passed to `start`.
 const TICK: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug)]
@@ -19,7 +17,6 @@ pub enum HeartbeatKind {
     Observer,
 }
 
-/// Refreshes the heartbeat of a long-running state record.
 pub struct StateHeartbeat {
     stop: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,

@@ -2,35 +2,26 @@ use super::color::{ColorTheme, compact_path, format_duration_secs, truncate_str}
 use crate::state::{ActivityState, FullQueueStatus};
 use chrono::{DateTime, Local, Utc};
 
-/// A holder older than this is almost always a dev server or watch loop that
-/// should have run as an observer instead of occupying queue budget.
 pub const LONG_HOLD_HINT_SECS: u64 = 30 * 60;
 
-/// Width limit for the status card.
 pub const MAX_CARD_WIDTH: usize = 100;
 
-/// Room left for a detail value after the `│` gutter, indent and 4-char label.
 const DETAIL_BUDGET: usize = MAX_CARD_WIDTH - 13;
 
-/// Plain width of `╭─ bque • Global Build Queue & Governor `.
 const STATIC_PREFIX_WIDTH: usize = 40;
-/// Plain width of `╭─ bque • Global Build Queue & Governor ── `.
 const LIVE_PREFIX_WIDTH: usize = 43;
 
-/// Description budget on the task headline, leaving room for the PID, timer and
-/// the `(You)` marker.
 const HEADLINE_BUDGET: usize = MAX_CARD_WIDTH - 44;
 
 pub fn render_full_dashboard(
     status: &FullQueueStatus,
     highlight_pid: Option<u32>,
-    live_header: Option<(&str, u64)>, // (spinner_frame, elapsed_secs)
+    live_header: Option<(&str, u64)>,
     theme: &ColorTheme,
 ) -> Vec<String> {
     let mut body_lines = Vec::new();
     let mut need_spacer = false;
 
-    // 1. Active Benchmark
     if let Some(bench) = &status.active_bench {
         if need_spacer {
             body_lines.push(theme.dim("│"));
@@ -64,7 +55,6 @@ pub fn render_full_dashboard(
         need_spacer = true;
     }
 
-    // 2. Manual Pause
     if let Some(pause) = &status.pause_state {
         if need_spacer {
             body_lines.push(theme.dim("│"));
@@ -94,7 +84,6 @@ pub fn render_full_dashboard(
         need_spacer = true;
     }
 
-    // 3. Active Tasks & Budget
     if need_spacer {
         body_lines.push(theme.dim("│"));
     }
@@ -193,7 +182,6 @@ pub fn render_full_dashboard(
     }
     need_spacer = true;
 
-    // 4. Waiters
     if need_spacer {
         body_lines.push(theme.dim("│"));
     }
@@ -253,7 +241,6 @@ pub fn render_full_dashboard(
         }
     }
 
-    // 5. Observers
     if !status.observers.is_empty() {
         body_lines.push(theme.dim("│"));
         body_lines.push(format!(
@@ -289,7 +276,6 @@ pub fn render_full_dashboard(
         }
     }
 
-    // 6. Stale records reaped while building this snapshot
     if !status.reaped.is_empty() {
         body_lines.push(theme.dim("│"));
         body_lines.push(format!(
@@ -350,7 +336,7 @@ pub fn render_full_dashboard(
         }
     };
 
-    let bottom_prefix_len = 2; // "╰─"
+    let bottom_prefix_len = 2;
     let bottom_trailing = total_width.saturating_sub(bottom_prefix_len);
     let bottom_line = format!(
         "{}{}",

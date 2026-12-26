@@ -22,8 +22,6 @@ impl CpuTopology {
             let mut sys_mask: usize = 0;
             if GetProcessAffinityMask(proc, &mut proc_mask, &mut sys_mask) != 0 {
                 let total = sys_mask.count_ones() as usize;
-                // If system has more than 8 cores and is a hybrid architecture,
-                // roughly split or assign top half as P-cores and bottom half as E-cores
                 let (p_mask, e_mask) = if total >= 12 {
                     let half = total / 2;
                     let p = (1usize << (total - half)) - 1;

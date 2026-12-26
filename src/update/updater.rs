@@ -164,7 +164,6 @@ pub fn handle_update(args: UpdateArgs) -> Result<()> {
             | UpdateError::InstallFailed { .. }),
         ) => Err(anyhow!("Failed to update bque: {err}")),
         Err(err) => {
-            // Fallback: if prebuilt release download is unavailable, try cargo install
             println!(
                 "{} Direct release update unavailable ({}), falling back to cargo install...",
                 theme.badge_bque(),

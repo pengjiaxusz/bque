@@ -62,7 +62,6 @@ pub fn save_cache(cache: &UpdateCache) {
     }
 }
 
-/// Returns true when `remote` is a strictly newer semantic version than `current`.
 pub fn is_newer_version(current: &str, remote: &str) -> bool {
     match (SemVer::parse(current), SemVer::parse(remote)) {
         (Ok(curr), Ok(rem)) => VersionPolicy::stable().should_update(&curr, &rem),
@@ -87,8 +86,6 @@ pub fn fetch_remote_latest_version() -> Option<String> {
     fetch_latest_version_with_engine(&engine, env!("CARGO_PKG_VERSION"))
 }
 
-/// Spawns a background thread to check for updates if the interval has passed.
-/// Never blocks the main command.
 pub fn maybe_spawn_background_check() {
     let now = Utc::now();
     let cache = load_cache();
@@ -119,7 +116,6 @@ pub fn maybe_spawn_background_check() {
     }
 }
 
-/// Checks if an update notification should be displayed, and prints a styled notice if so.
 pub fn check_and_print_notice(theme: &ColorTheme) {
     let current_version = env!("CARGO_PKG_VERSION");
     let mut cache = match load_cache() {
@@ -181,7 +177,6 @@ pub(crate) fn clean_old_binaries_for_exe(exe_path: &Path) -> usize {
     }
 }
 
-/// Automatically removes leftover `.old` / `.old-*` executables from previous updates.
 pub fn clean_old_binaries() {
     if let Ok(current_exe) = std::env::current_exe() {
         let _ = clean_old_binaries_for_exe(&current_exe);
