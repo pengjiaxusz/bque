@@ -4,6 +4,8 @@ name: Scheduled Full Sweep
 on:
   schedule:
     - cron: "*/30 * * * *"
+  repository_dispatch:
+    types: [full-sweep-check, main-pushed]
   workflow_dispatch:
     inputs:
       force:
