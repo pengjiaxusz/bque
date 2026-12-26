@@ -133,39 +133,52 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Commands {
-    /// Execute a command under global queue budget with priority, yielding, and CPU limits
+    #[command(
+        about = "Execute a command under global queue budget with priority, yielding, and CPU limits"
+    )]
     Run(RunArgs),
 
-    /// Execute a benchmark under exclusive lock, automatically freezing background builds
+    #[command(
+        about = "Execute a benchmark under exclusive lock, automatically freezing background builds"
+    )]
     Bench(BenchArgs),
 
-    /// Show current active tasks, budget usage, queue waiters, and observers
+    #[command(about = "Show current active tasks, budget usage, queue waiters, and observers")]
     Status(StatusArgs),
 
-    /// Probe host CPU, memory, swap, disk capacity, and recommended build concurrency
+    #[command(
+        about = "Probe host CPU, memory, swap, disk capacity, and recommended build concurrency"
+    )]
     Probe(ProbeArgs),
 
-    /// Manually pause all background builds (e.g. for gaming or interactive profiling)
+    #[command(
+        about = "Manually pause all background builds (e.g. for gaming or interactive profiling)"
+    )]
     Pause(PauseArgs),
 
-    /// Resume paused background builds
+    #[command(about = "Resume paused background builds")]
     Resume,
 
-    /// Clean dead locks, orphaned waiter records, and zombie state files
+    #[command(about = "Clean dead locks, orphaned waiter records, and zombie state files")]
     Clean(CleanArgs),
 
-    /// Check for updates or upgrade bque to the latest version
+    #[command(about = "Check for updates or upgrade bque to the latest version")]
     Update(UpdateArgs),
 }
 
 #[derive(Args, Debug)]
 pub struct ProbeArgs {
-    /// Output host resource profile as machine-readable JSON
-    #[arg(long, default_value_t = false)]
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Output host resource profile as machine-readable JSON"
+    )]
     pub json: bool,
 
-    /// Directory path used to measure free disk space (defaults to current working directory)
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Directory path used to measure free disk space (defaults to current working directory)"
+    )]
     pub path: Option<PathBuf>,
 }
 
@@ -177,170 +190,272 @@ pub enum LowResourcePolicy {
 
 #[derive(Args, Debug)]
 pub struct RunArgs {
-    /// The command and arguments to execute
-    #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+    #[arg(
+        required = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        help = "The command and arguments to execute"
+    )]
     pub command: Vec<String>,
 
-    /// Human-readable task description (inferred from command if omitted)
-    #[arg(short = 'd', long)]
+    #[arg(
+        short = 'd',
+        long,
+        help = "Human-readable task description (inferred from command if omitted)"
+    )]
     pub desc: Option<String>,
 
-    /// Process priority class (defaults to below-normal so Windows 11 hybrid CPUs use P-cores + E-cores while still yielding to foreground apps)
-    #[arg(short = 'p', long, value_enum, default_value = "below-normal")]
+    #[arg(
+        short = 'p',
+        long,
+        value_enum,
+        default_value = "below-normal",
+        help = "Process priority class (defaults to below-normal so Windows 11 hybrid CPUs use P-cores + E-cores while still yielding to foreground apps)"
+    )]
     pub priority: PriorityArg,
 
-    /// Budget weight claimed from the 100-unit host pool (1-100, or light/medium/heavy).
-    /// When omitted, scales automatically with host CPU and RAM capacity.
-    #[arg(short = 'w', long, value_parser = parse_weight)]
+    #[arg(
+        short = 'w',
+        long,
+        value_parser = parse_weight,
+        help = "Budget weight claimed from the 100-unit host pool (1-100, or light/medium/heavy). When omitted, scales automatically with host CPU and RAM capacity"
+    )]
     pub weight: Option<u32>,
 
-    /// Optional mutual-exclusion scope key (never overlaps even when Yielding).
-    /// When omitted, derived automatically from CARGO_TARGET_DIR, git common dir, or cwd.
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Optional mutual-exclusion scope key (never overlaps even when Yielding). When omitted, derived automatically from CARGO_TARGET_DIR, git common dir, or cwd"
+    )]
     pub scope: Option<String>,
 
-    /// Disable automatic per-repo / per-target mutual-exclusion scope
-    #[arg(long, default_value_t = false)]
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Disable automatic per-repo / per-target mutual-exclusion scope"
+    )]
     pub no_scope: bool,
 
-    /// Seconds of sustained low CPU (<5%) before yielding budget to queued waiters
-    #[arg(long, default_value_t = 10)]
+    #[arg(
+        long,
+        default_value_t = 10,
+        help = "Seconds of sustained low CPU (<5%) before yielding budget to queued waiters"
+    )]
     pub yield_after: u64,
 
-    /// Disable automatic budget yielding during low-CPU phases
-    #[arg(long, default_value_t = false)]
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Disable automatic budget yielding during low-CPU phases"
+    )]
     pub no_yield: bool,
 
-    /// CPU stall watchdog timeout in seconds (exit 124 after N seconds at <0.5% CPU; defaults to 300s or BQUE_STALL_TIMEOUT, 0 disables; ignored for --observer)
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "CPU stall watchdog timeout in seconds (exit 124 after N seconds at <0.5% CPU; defaults to 300s or BQUE_STALL_TIMEOUT, 0 disables; ignored for --observer)"
+    )]
     pub stall_timeout: Option<u64>,
 
-    /// Opt-in hard execution duration limit in seconds (terminates child tree, exit 124)
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Opt-in hard execution duration limit in seconds (terminates child tree, exit 124)"
+    )]
     pub max_duration: Option<u64>,
 
-    /// Optional per-task process-tree memory cap (e.g. '512M', '4G', '2GiB', '0' disables; env BQUE_MAX_MEMORY; exit 137)
-    #[arg(long, value_parser = parse_byte_size)]
+    #[arg(
+        long,
+        value_parser = parse_byte_size,
+        help = "Optional per-task process-tree memory cap (e.g. '512M', '4G', '2GiB', '0' disables; env BQUE_MAX_MEMORY; exit 137)"
+    )]
     pub max_memory: Option<u64>,
 
-    /// Host available RAM floor for dynamic memory-pressure guard (e.g. '1G', '2GiB', '0' disables; defaults to 512 MiB plus OS pressure signals or BQUE_MIN_FREE_MEMORY; ignored for --observer; exit 137)
-    #[arg(long, value_parser = parse_byte_size)]
+    #[arg(
+        long,
+        value_parser = parse_byte_size,
+        help = "Host available RAM floor for dynamic memory-pressure guard (e.g. '1G', '2GiB', '0' disables; defaults to 512 MiB plus OS pressure signals or BQUE_MIN_FREE_MEMORY; ignored for --observer; exit 137)"
+    )]
     pub min_free_memory: Option<u64>,
 
-    /// CPU rate limit percentage (1-100) enforced via Windows Job Object soft-cap
-    #[arg(long, value_parser = clap::value_parser!(u32).range(1..=100))]
+    #[arg(
+        long,
+        value_parser = clap::value_parser!(u32).range(1..=100),
+        help = "CPU rate limit percentage (1-100) enforced via Windows Job Object soft-cap"
+    )]
     pub cpu_rate: Option<u32>,
 
-    /// Enforce hard CPU rate limit (never exceeds budget, even when system is idle)
-    #[arg(long, default_value_t = false)]
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Enforce hard CPU rate limit (never exceeds budget, even when system is idle)"
+    )]
     pub hard_cap: bool,
 
-    /// Maximum queue wait timeout in seconds (0 = wait indefinitely)
-    #[arg(short = 't', long, default_value_t = 7200)]
+    #[arg(
+        short = 't',
+        long,
+        default_value_t = 7200,
+        help = "Maximum queue wait timeout in seconds (0 = wait indefinitely)"
+    )]
     pub timeout: u64,
 
-    /// CPU affinity cores (e.g. '0,1,2,3', '0-3', 'e-cores', or 'p-cores')
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "CPU affinity cores (e.g. '0,1,2,3', '0-3', 'e-cores', or 'p-cores')"
+    )]
     pub cores: Option<String>,
 
-    /// Observer mode: register in status and apply limits, but do not consume queue budget
-    #[arg(long, default_value_t = false)]
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Observer mode: register in status and apply limits, but do not consume queue budget"
+    )]
     pub observer: bool,
 
-    /// Disable dynamic background CPU governor (keep fixed initial budget)
-    #[arg(long, default_value_t = false)]
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Disable dynamic background CPU governor (keep fixed initial budget)"
+    )]
     pub no_governor: bool,
 
-    /// Working directory for command execution (defaults to current working directory)
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Working directory for command execution (defaults to current working directory)"
+    )]
     pub cwd: Option<PathBuf>,
 
-    /// Minimum required logical CPU cores before starting the command
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Minimum required logical CPU cores before starting the command"
+    )]
     pub min_cores: Option<usize>,
 
-    /// Minimum required total RAM in MB before starting the command
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Minimum required total RAM in MB before starting the command"
+    )]
     pub min_ram_mb: Option<u64>,
 
-    /// Policy when host resources are below --min-cores or --min-ram-mb
-    #[arg(long, value_enum, default_value = "warn")]
+    #[arg(
+        long,
+        value_enum,
+        default_value = "warn",
+        help = "Policy when host resources are below --min-cores or --min-ram-mb"
+    )]
     pub on_low_resource: LowResourcePolicy,
 }
 
 #[derive(Args, Debug)]
 pub struct BenchArgs {
-    /// The benchmark command and arguments to execute
-    #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+    #[arg(
+        required = true,
+        trailing_var_arg = true,
+        allow_hyphen_values = true,
+        help = "The benchmark command and arguments to execute"
+    )]
     pub command: Vec<String>,
 
-    /// Description of the benchmark run
-    #[arg(short = 'd', long)]
+    #[arg(short = 'd', long, help = "Description of the benchmark run")]
     pub desc: Option<String>,
 
-    /// Process priority class for benchmark execution
-    #[arg(short = 'p', long, value_enum, default_value = "high")]
+    #[arg(
+        short = 'p',
+        long,
+        value_enum,
+        default_value = "high",
+        help = "Process priority class for benchmark execution"
+    )]
     pub priority: PriorityArg,
 
-    /// CPU affinity cores (e.g. 'p-cores', '0,1,2,3') to eliminate scheduling jitter
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "CPU affinity cores (e.g. 'p-cores', '0,1,2,3') to eliminate scheduling jitter"
+    )]
     pub cores: Option<String>,
 
-    /// Automatically freeze (suspend) running background builds while benchmark executes
-    #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+    #[arg(
+        long,
+        default_value_t = true,
+        action = clap::ArgAction::Set,
+        help = "Automatically freeze (suspend) running background builds while benchmark executes"
+    )]
     pub freeze_builds: bool,
 
-    /// Maximum benchmark run duration in seconds
-    #[arg(short = 't', long, default_value_t = 3600)]
+    #[arg(
+        short = 't',
+        long,
+        default_value_t = 3600,
+        help = "Maximum benchmark run duration in seconds"
+    )]
     pub timeout: u64,
 
-    /// Working directory for benchmark execution
-    #[arg(long)]
+    #[arg(long, help = "Working directory for benchmark execution")]
     pub cwd: Option<PathBuf>,
 }
 
 #[derive(Args, Debug)]
 pub struct StatusArgs {
-    /// Output queue state as machine-readable JSON
-    #[arg(long, default_value_t = false)]
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Output queue state as machine-readable JSON"
+    )]
     pub json: bool,
 
-    /// Continuously refresh and display queue status in real time
-    #[arg(short = 'w', long, default_value_t = false)]
+    #[arg(
+        short = 'w',
+        long,
+        default_value_t = false,
+        help = "Continuously refresh and display queue status in real time"
+    )]
     pub watch: bool,
 }
 
 #[derive(Args, Debug)]
 pub struct PauseArgs {
-    /// Optional reason for manual pause
-    #[arg(short = 'r', long, default_value = "Manual user pause")]
+    #[arg(
+        short = 'r',
+        long,
+        default_value = "Manual user pause",
+        help = "Optional reason for manual pause"
+    )]
     pub reason: String,
 
-    /// Keep observer processes (such as dev servers) running instead of freezing them
-    #[arg(long, default_value_t = false)]
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Keep observer processes (such as dev servers) running instead of freezing them"
+    )]
     pub keep_observers: bool,
 }
 
 #[derive(Args, Debug)]
 pub struct CleanArgs {
-    /// Also drop records whose owner still looks alive (emergency unblock).
-    /// Resumes any frozen processes recorded in bench or pause state.
-    #[arg(long, default_value_t = false)]
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Also drop records whose owner still looks alive (emergency unblock). Resumes any frozen processes recorded in bench or pause state"
+    )]
     pub force: bool,
 }
 
 #[derive(Args, Debug)]
 pub struct UpdateArgs {
-    /// Only check if an update is available without performing the update
-    #[arg(long, default_value_t = false)]
+    #[arg(
+        long,
+        default_value_t = false,
+        help = "Only check if an update is available without performing the update"
+    )]
     pub check: bool,
 
-    /// Force update even if already on the latest version
-    #[arg(short = 'f', long, default_value_t = false)]
+    #[arg(
+        short = 'f',
+        long,
+        default_value_t = false,
+        help = "Force update even if already on the latest version"
+    )]
     pub force: bool,
 
-    /// Specific version or tag to install (e.g. 'v0.1.1')
-    #[arg(long)]
+    #[arg(long, help = "Specific version or tag to install (e.g. 'v0.1.1')")]
     pub tag: Option<String>,
 }
 
