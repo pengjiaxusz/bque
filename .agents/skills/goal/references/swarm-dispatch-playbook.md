@@ -34,7 +34,7 @@ Every `--prompt-file` written by L0 must stay concise and self-contained (zero s
 
 - Trust Watchdog's 15s zero-token monitoring; **never** loop `bus read` while workers are running.
 - On `stalled` callback, check `activity=`: if `active_generating` or `subagent_running`, run `bus watch extend <tabId> --add 1800` instead of interrupting.
-- On `completed` callback: run `bus read <tabId> --last` -> verify PR/evidence landed -> immediately `bus close <tabId>` to free the slot and prevent orphan tabs.
+- On `completed` callback: run `bus read <tabId> --last` -> verify PR/evidence landed -> immediately run `bus close <tabId>` to free the slot and prevent orphan tabs (resets in place to a blank idle tab by default: held under the parent for reuse by the next `bus dispatch --parent` when parent-owned, or moved to the global idle pool on quota limits, TTL expiry, or explicit `--release-global`; **never pass `--force-close` on routine cleanup to bypass the Warm Idle Pool**—use `--force-close` only for broken, stuck, or corrupted tabs).
 - At round boundaries, run `bus watch prune`.
 
 ## 5. L0 Proactive Hot Handoff & Overnight `bus poll`

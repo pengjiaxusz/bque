@@ -50,7 +50,7 @@ python3 .agents/skills/repo-create/scripts/create-repo.py \
 
 Key flags:
 - `--workspace`: Use `rust-workspace` instead of single-crate `rust` when `--layers` is omitted.
-- `--chinese`: Enable Chinese programming (`non_ascii_idents` / `non_ascii_literal` allowlists + `mode = "chinese"` in `gate.toml`).
+- `--chinese`: Enable Chinese programming (`non_ascii_idents` / `non_ascii_literal` allowlists).
 - `--no-commit-zh`: Require English commit subjects instead of Chinese.
 - `--output <parent-dir>`: Local parent directory where `<repo-name>` will be scaffolded (default: current directory).
 - `--templates-dir <dir>`: Explicit path to `pengj-templates/templates` when running from source.

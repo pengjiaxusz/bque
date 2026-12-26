@@ -13,10 +13,6 @@
 # error — a typo must never silently disable a check.
 #
 # Keys:
-#   mode                    chinese | english. Drives the code language guard, which
-#                           rejects comments written in the other language.
-#   lang.max_ratio          tolerated share of string violations per file, 0 = none.
-#   lang.max_ident_ratio    tolerated share of identifier violations per file.
 #   repo_lang               primary repository language: zh | en (default: zh).
 #                           Drives both commit subject language and CI workflow language gate
 #                           (`check-ci-lang`). Falls back to legacy `commit.subject_lang` if unset.
@@ -32,7 +28,7 @@
 #                           excludes `submodules/`).
 #   prepush.commands        optional extra commands the pre-push hook runs, in order,
 #                           after its built-in second-level checks (`cargo fmt --check`
-#                           and language guard). Defaults to [] so every push stays
+#                           and comment guard). Defaults to [] so every push stays
 #                           fast — keep heavy workspace checks (clippy, full tests) in
 #                           CI. Each entry is a program plus arguments split on
 #                           whitespace (no quoting, no pipes) — wrap anything complex
@@ -64,6 +60,13 @@
 #   ui_copy.allow_patterns  optional substrings; lines/strings matching any entry pass.
 #   ui_copy.allow_files     optional path substrings/prefixes exempted from scanning.
 #   ui_copy.disabled_rules  optional built-in rule IDs to disable.
+#   comment.allow_files     optional path substrings/prefixes exempted from the whole-repo
+#                           forbidden-comment guard (`gate check-comments`). Disable the
+#                           check entirely via `[project] disabled = ["comment-guard"]`.
+#
+# Optional `[comment]` example (uncomment below the managed block if generated/fixture files need exemption):
+#   [comment]
+#   allow_files = []
 #
 # Optional `[migration]` example (uncomment below the managed block in upstream repos):
 #   [migration]
@@ -84,11 +87,7 @@
 # default (format-checked only); pin a whitelist only if automation depends on fixed scopes.
 # PENGJ_TEMPLATE_END
 
-mode = "english"
-lang.max_ratio = 0.01
-lang.max_ident_ratio = 0.0
 repo_lang = "en"
-commit.subject_lang = "en"
 commit.subject_min_han = 2
 commit.max_header = 100
 commit.types = ["feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert"]

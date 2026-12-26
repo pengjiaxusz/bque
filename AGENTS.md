@@ -10,8 +10,7 @@
 - **Project skills**: Repository engineering and workflow skills live in `.agents/skills/`; read the matching `SKILL.md` before executing specialized tasks.
 - **Repository primary language**: Keep documentation, commit subjects, and GitHub Actions workflows consistently in English.
 - **UI copy redline**: Never expose internal dev info (ADR/Issue/PR IDs, internal file paths, database/engine names, or engineering jargon) in user-facing UI copy; keep debug details in logs or dev tools.
-- **Code comments**: Comments must be in English.
-- **Code-language guard**: English code and strings only (no foreign script); exceptions use `lang-ok` / `lang-allow`, audit with `just gate-check`.
+- **No code comments**: Do not write explanatory comments in source code (including `//`, `/* */` implementation comments and `///`, `//!` doc comments); rely on clear naming, type constraints, and clean decomposition instead. Only `// SAFETY:` invariants (including same-indent `//` continuation lines), `// ui-copy-ok:`, `// PENGJ_TEMPLATE_START` / `// PENGJ_TEMPLATE_END`, and `// SPDX-License-Identifier:` are permitted.
 <!-- PENGJ_TEMPLATE_END -->
 
 <!-- Project-specific guidelines can be added below (outside the anchor markers) and will be preserved on template updates -->
