@@ -1,0 +1,38 @@
+# PENGJ_TEMPLATE_START
+# .pengj-templates/auto-release.toml — scheduled auto-release policy
+#
+# [template-managed block] `update` replaces only what sits between START and END;
+# the configuration values below belong to this project and are never overwritten.
+#
+# How it works:
+#   - Paired with `.github/workflows/scheduled-auto-release.yml`, which calls
+#     `pengjiaxusz/pengj-templates/.github/workflows/scheduled-auto-release-reusable.yml@main`.
+#   - Public repositories need zero extra secrets (uses `github.token` and dispatches
+#     `release.yml` in `templates` mode). Private repositories proxied via a zero-diff
+#     `ci-worker` fork dispatch `release-run.yml` in `ci-worker` mode.
+#
+# Fields:
+#   [release].tag_prefix       — SemVer tag prefix (default: "v")
+#   [release.auto].enabled     — enable or disable scheduled auto-release
+#   [release.auto].gate        — "head" (default) | "full_sweep" (requires CI_FULL_GREEN_SHA)
+#   [release.auto].min_commits — minimum unreleased commits to trigger a release
+#   [release.auto].max_wait_minutes — max wait since the first unreleased commit (0 = disabled)
+#   [release.auto].quiet_minutes    — idle window after the latest commit (0 = disabled)
+#   [release.auto].cooldown_minutes — minimum interval between releases (0 = disabled)
+#   [release.auto].prerelease       — publish auto-releases as prereleases
+#   [release.auto].ignore_paths     — glob patterns ignored when checking effective changes
+#   [release.auto].targets          — optional subset of release target IDs (ci-worker mode)
+# PENGJ_TEMPLATE_END
+
+[release]
+tag_prefix = "v"
+
+[release.auto]
+enabled = true
+gate = "head"
+min_commits = 3
+max_wait_minutes = 90
+quiet_minutes = 15
+cooldown_minutes = 60
+prerelease = false
+ignore_paths = ["docs/**", "*.md", ".agents/**", ".github/**"]

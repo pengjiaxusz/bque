@@ -1,0 +1,143 @@
+# PENGJ_TEMPLATE_START
+# .pengj-templates/release.toml — declarative open-source release manifest
+#
+# [template-managed block] `update` replaces only what sits between START and END;
+# the configuration values below belong to this project and are never overwritten.
+#
+# How it works:
+#   - Paired with `.github/workflows/release.yml`, which delegates to
+#     `pengjiaxusz/pengj-templates/.github/workflows/release-manual-reusable.yml@main`.
+#   - Supports three release modes: `"cli"` (cross-platform CLI binaries & portable
+#     archives), `"desktop"` (desktop app with `dist` profile, separate debug symbols,
+#     post-build smoke test, portable + installer packaging, and optional delta updates),
+#     and `"library"` (lightweight SemVer tag + release notes and optional registry hook).
+#
+# Top-level fields:
+#   version — schema version (currently 1)
+#   mode    — release mode: "cli" | "desktop" | "library"
+#
+# `[release]` fields:
+#   tag_prefix             — SemVer Git tag prefix (default: "v")
+#   package_name           — primary Cargo package name passed to `cargo build -p`
+#   binary_name            — primary binary name without `.exe` (empty in "library" mode)
+#   archive_prefix         — archive filename prefix (defaults to `binary_name`)
+#   stage_dir_name         — top-level directory inside archives (defaults to `archive_prefix`)
+#   profile                — Cargo build profile (e.g. "release" for cli, "dist" for desktop)
+#   submodules             — whether to recursively check out Git submodules (default: false)
+#   stamp_cargo_version    — sync root `Cargo.toml` version before build (default: true)
+#   cache_workspace_crates — cache workspace crates in `Swatinem/rust-cache` (default: false)
+#   upload_installers      — upload `tools/install.ps1` and `tools/install.sh` when present
+#   linux_apt_packages     — space-separated Linux apt packages installed before build
+#   extra_build_cmd        — optional extra build command
+#   extra_binaries         — optional extra binary names bundled into archives
+#   extra_copy_dirs        — optional extra directories copied into archives
+#   smoke_cmd              — optional post-build smoke command run before packaging
+#   package_cmd            — optional custom packaging command (portable + installer)
+#   skip_default_archive   — skip built-in archive step when `package_cmd` handles packaging
+#   extra_asset_globs      — optional extra artifact globs collected into Release assets
+#
+# `[release.symbols]` (separate debug symbol archiving):
+#   separate_archive        — archive debug symbols separately (recommended true for desktop)
+#   patterns                — symbol file globs (e.g. `["*.pdb", "*.dwp", "*.dSYM"]`)
+#   forbid_in_user_packages — hard invariant: debug symbols must never enter user packages
+#
+# `[release.notes]` (curated release notes & sanitization):
+#   curated_dir        — relative directory for curated notes (default: "docs/release-notes")
+#   filename_template  — curated filename template supporting `{tag}` and `{version}`
+#   sanitize           — enable basic sensitive-pattern sanitization (default: true)
+#   forbidden_patterns — optional regex list blocking release when matched
+#
+# `[release.delta]` (incremental updates via `unbound-updater`):
+#   enabled              — enable sliding-window delta manifest & patch generation
+#   window               — historical baseline window size K (default: 3, range: 1..=10)
+#   patch_threshold      — max patch-to-archive size ratio (default: 0.70, range: (0, 1])
+#   compression          — archive/patch compression codec: "lz" | "none"
+#   manifest_prefix      — manifest filename prefix (default: "update-manifest")
+#   immutable_components — component/path prefixes reused across releases when unchanged
+#   delta_targets        — relative file paths eligible for binary delta patches
+#   delta_root           — optional flat app root override (defaults to stage dir)
+#
+# `[release.library]` (pure library mode hooks):
+#   publish_crates_io — enable optional crates.io publish step (default: false)
+#   publish_cmd       — optional custom registry publish command
+#
+# `[[release.targets]]` (platform matrix for "cli" / "desktop"; omit or empty for "library"):
+#   id, runner, os, arch, rust_target, plus optional per-target `smoke_cmd`, `package_cmd`,
+#   `extra_asset_globs`, and `delta_root`.
+# PENGJ_TEMPLATE_END
+
+version = 1
+mode = "cli"
+
+[release]
+tag_prefix = "v"
+package_name = "bque"
+binary_name = "bque"
+archive_prefix = "bque"
+stage_dir_name = "bque"
+profile = "release"
+submodules = false
+stamp_cargo_version = true
+cache_workspace_crates = false
+upload_installers = true
+linux_apt_packages = "lld musl-tools"
+extra_build_cmd = ""
+extra_binaries = []
+extra_copy_dirs = []
+smoke_cmd = ""
+package_cmd = ""
+skip_default_archive = false
+extra_asset_globs = []
+
+[release.symbols]
+separate_archive = false
+patterns = ["*.pdb", "*.dwp", "*.dSYM"]
+forbid_in_user_packages = true
+
+[release.notes]
+curated_dir = "docs/release-notes"
+filename_template = "{tag}.md"
+sanitize = true
+forbidden_patterns = []
+
+[release.delta]
+enabled = false
+window = 3
+patch_threshold = 0.70
+compression = "lz"
+manifest_prefix = "update-manifest"
+immutable_components = []
+delta_targets = []
+delta_root = ""
+
+[release.library]
+publish_crates_io = false
+publish_cmd = ""
+
+[[release.targets]]
+id = "windows-x64"
+runner = "windows-latest"
+os = "windows"
+arch = "x86_64"
+rust_target = "x86_64-pc-windows-msvc"
+
+[[release.targets]]
+id = "windows-arm64"
+runner = "windows-11-arm"
+os = "windows"
+arch = "arm64"
+rust_target = "aarch64-pc-windows-msvc"
+
+[[release.targets]]
+id = "linux-x64"
+runner = "ubuntu-latest"
+os = "linux"
+arch = "x86_64"
+rust_target = "x86_64-unknown-linux-musl"
+
+[[release.targets]]
+id = "linux-arm64"
+runner = "ubuntu-24.04-arm"
+os = "linux"
+arch = "arm64"
+rust_target = "aarch64-unknown-linux-musl"

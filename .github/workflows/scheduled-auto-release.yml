@@ -1,0 +1,61 @@
+name: scheduled-auto-release
+
+# Calls the unified scheduled auto-release reusable workflow (compatible with public repos using `github.token` directly and private repos proxied via `ci-worker`).
+on:
+  push:
+    branches: [main, master]
+  schedule:
+    - cron: "*/30 * * * *"
+  repository_dispatch:
+    types: [auto-release-check]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force auto-release check (bypass quiet/cooldown/threshold/failed-sha guards)"
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: "Dispatch release workflow in dry_run mode"
+        required: false
+        type: boolean
+        default: false
+      delay_seconds:
+        description: "Fixed-cadence wait before checking (seconds; used by self-chain, 0 = immediate)"
+        required: false
+        type: string
+        default: "0"
+      chain:
+        description: "Chain the next fixed-cadence check after this run completes"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: scheduled-auto-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  auto-release:
+    uses: pengjiaxusz/pengj-templates/.github/workflows/scheduled-auto-release-reusable.yml@main
+    secrets:
+      TARGET_REPO: ${{ secrets.TARGET_REPO }}
+      TARGET_APP_ID: ${{ secrets.TARGET_APP_ID }}
+      TARGET_APP_PRIVATE_KEY: ${{ secrets.TARGET_APP_PRIVATE_KEY }}
+      TARGET_TOKEN: ${{ secrets.TARGET_TOKEN }}
+    with:
+      workflow_file: scheduled-auto-release.yml
+      dispatch_mode: templates
+      release_workflow: release.yml
+      force: ${{ inputs.force || false }}
+      dry_run: ${{ inputs.dry_run || false }}
+      delay_seconds: ${{ inputs.delay_seconds || '0' }}
+      chain: ${{ inputs.chain == true }}
+      interval_seconds: ${{ vars.AUTO_RELEASE_INTERVAL_SECONDS || '1800' }}
+      paused: ${{ vars.AUTO_RELEASE_PAUSED == 'true' }}
+      ci_full_green_sha: ${{ vars.CI_FULL_GREEN_SHA || '' }}
+      failed_sha: ${{ vars.AUTO_RELEASE_FAILED_SHA || '' }}

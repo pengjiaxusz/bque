@@ -1,16 +1,31 @@
-name: Release
+name: release
 
-# Manual-only tag release pipeline: creates/reuses Git tag and GitHub Release directly without release-please PRs.
+# Thin release wrapper: delegates all build, smoke-check, packaging, symbol archiving, and publishing to the upstream reusable release workflow using `.pengj-templates/release.toml`.
 on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Target release version tag (default 'auto' computes next patch vX.Y.(Z+1); or pass e.g. v0.5.1)"
+        description: "Target release tag (default `auto` computes next patch vX.Y.(Z+1), or specify e.g. v0.2.0)"
         required: false
         type: string
         default: "auto"
+      target_ref:
+        description: "Target branch or commit SHA for release (empty = current branch/SHA)"
+        required: false
+        type: string
+        default: ""
       prerelease:
-        description: "Force-mark the GitHub Release as a prerelease (tags containing '-' are auto-marked)"
+        description: "Force mark release as prerelease (auto-enabled when tag contains `-`)"
+        required: false
+        type: boolean
+        default: false
+      draft:
+        description: "Create GitHub Release as draft for manual review (ignored when dry_run=true)"
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: "Dry-run mode: build, package, and verify without creating tag or Release"
         required: false
         type: boolean
         default: false
@@ -28,10 +43,10 @@ jobs:
     secrets: inherit
     with:
       tag_name: ${{ inputs.tag_name }}
+      target_ref: ${{ inputs.target_ref }}
       prerelease: ${{ inputs.prerelease }}
+      draft: ${{ inputs.draft }}
+      dry_run: ${{ inputs.dry_run }}
       package_name: bque
       binary_name: bque
-      archive_prefix: bque
-      stage_dir_name: bque
-      submodules: false
-      upload_installers: true
+      delta_enabled: false

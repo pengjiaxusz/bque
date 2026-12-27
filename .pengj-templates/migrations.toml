@@ -38,5 +38,5 @@ last_migrated_ref = "5d4e3f7ccefb7f1b9bcbb88d5552126d0fa6c550"
 applied_ids = [
   "2026-12-13-external-updater-atomic-tx-and-receipt-sync",
   "2026-12-15-three-crate-workspace-and-ui-bridge-split",
-, "2026-12-18-asset-verified-preview-channel", "2026-12-20-download-concurrency-profile", "2026-12-21-resilient-discovery-and-fail-closed", "2026-12-21-verified-manifest-cache-fast-resume", "2026-12-21-windows-elevated-relaunch"]
+  "2026-12-18-asset-verified-preview-channel", "2026-12-20-download-concurrency-profile", "2026-12-21-resilient-discovery-and-fail-closed", "2026-12-21-verified-manifest-cache-fast-resume", "2026-12-21-windows-elevated-relaunch"]
 dismissed_ids = []

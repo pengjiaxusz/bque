@@ -5,15 +5,22 @@
 # the configuration below belongs to this project and is never overwritten.
 #
 # Profiles:
-#   default — local development: fail-fast enabled, 30s slow-test warning (terminated after 4 periods).
-#   fast    — inner-loop rapid iteration: fail-fast enabled, 15s slow-test warning, quiet PASS output.
-#   pr      — PR Fast Gate (`just test-pr`): inherits `fast` and skips heavy `slow_` / `gui_` / `e2e_`
-#             tests by naming convention (PR-modified test files are still run explicitly via `default`).
-#   ci      — full CI / Scheduled Full Sweep (`--profile ci`): runs everything without fail-fast,
-#             60s slow-test period, compact output hiding routine PASS lines.
+#   default        — local development: fail-fast enabled, 30s slow-test warning (terminated after 4 periods).
+#   fast           — inner-loop rapid iteration: fail-fast enabled, 15s slow-test warning, quiet PASS output.
+#   pr             — PR Fast Gate (`just test-pr`): inherits `fast` and skips heavy `slow_` / `gui_` / `e2e_`
+#                    tests by naming convention (PR-modified test files are still run explicitly via `default`).
+#   ci             — full CI / Scheduled Full Sweep (`--profile ci`): runs everything without fail-fast,
+#                    60s slow-test period, compact output hiding routine PASS lines.
+#   headless-linux — cross-platform headless Linux filter profile (`--profile headless-linux`): inherits
+#                    `default` and skips `gpu_` / `gui_` / `window_` / `e2e_` tests when no display/GPU exists.
 #
-# Project customization: feel free to add custom `test-groups` below (for example,
-# a GPU/Vulkan mutual-exclusion group with `max-threads = 1`) or extend `profile.pr.default-filter`.
+# Standard desktop/GPU patterns:
+#   - GPU timing mutual-exclusion group: define `[test-groups.gpu-timing]` with `max-threads = 1`
+#     and bind matching tests via `[[profile.default.overrides]]` (`filter = "test(/(^|::)gpu_timing_/)"`,
+#     `test-group = "gpu-timing"`, `threads-required = "num-cpus"`).
+#   - Headless Linux filter profile: define `[profile.headless-linux]` with `inherits = "default"`
+#     and `default-filter = "not test(/(^|::)(gpu_|gui_|window_|e2e_)/)"`.
+#   Desktop projects (e.g. `visual-delivery` / `desktop_app`) get both skeletons enabled below out of the box.
 # PENGJ_TEMPLATE_END
 
 [profile.default]

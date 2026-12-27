@@ -1,53 +1,63 @@
 <!-- PENGJ_TEMPLATE_START -->
-# Goal Contract & Round Ledger Template
+# Goal Constitution, Living Fog of War & Epoch Ledger Template
 
-Store every active `/goal` contract in a **pinned GitHub Issue** (paired with a dedicated **GitHub Milestone**) so cross-account `Remote Worker` sandboxes and handed-off L0 sessions share one conflict-free source of truth.
+Store every active `/goal` state in a **pinned GitHub Goal Issue** (paired with per-subgoal Milestones and `wayfinder:map` issues) so cross-account `Remote Worker` sandboxes and handed-off L0 sessions share one conflict-free source of truth.
+
+The Goal Issue separates **immutable intent** (Sections 1–2, fixed as the constitution for all Proxy-Humans) from **living spiral state** (Sections 3–6, continuously updated as each epoch lands and exposes new horizons).
 
 ## 1. Goal Issue Body Template
 
 ```markdown
-# [GOAL] <Short North-Star Title>
+# [GOAL] <Concise North Star Title>
 
-## 1. North-Star Outcome
-<Describe the observable end-state, not step-by-step implementation details.>
+## 1. North Star Direction (Immutable)
+<High-level observable destination distilled from the user's original notes. Describes what the finished system can do—never locks in premature implementation steps or a rigid full-lifecycle roadmap.>
 
-## 2. Objective Fitness Function
-| Metric | Baseline | Target | Verification Command / Evidence | Judge Mode |
+## 2. Taste, Design Principles & Hard Invariants (Proxy-Human Constitution)
+- **Core Taste & Architecture Philosophy**: <e.g., data-oriented, zero compatibility shims, explicit over implicit>
+- **Never Break**: <public APIs, persisted data migrations, existing green tests, platform targets>
+- **Hard Out-of-Bounds**: <product pivots or external credential/account actions forbidden without human approval>
+
+## 3. Active Sub-Goals & Dynamic Fitness (Rolling Horizon)
+| Sub-Goal | Milestone / Map | Stage | Fitness Check / Evidence | Judge Mode |
 | :--- | :--- | :--- | :--- | :--- |
-| Example: Unit & integration tests | 12 failing | 0 failing | `just ci` (exit code 0) | `script` |
-| Example: Frame time p95 | 24.5 ms | <= 16.0 ms | `just bench-frame --json` | `script` |
-| Example: UI visual & usability QA | 3 S1 defects | 0 S0/S1 | `/qa-accept` screenshots + Judge | `llm_judge` |
+| Example: Core ECS & Frame Loop | `M1-ecs-loop` (#12) | `executing` | `just ci` + frame stability bench | `script` |
+| Example: Asset Pipeline & Hot Reload | `M2-assets` (#19) | `wayfinding` | ADR + Spec + vertical slice demo | `llm_judge` |
 
-## 3. Invariants & Out-of-Scope
-- **Must NOT break**: <Public APIs, persisted data compatibility, existing green tests, etc.>
-- **Out-of-scope**: <Areas the loop must NOT touch without human approval>
+## 4. Living Fog of War (Emergent Questions & Future Directions)
+<!-- Continuously fed by Horizon Explorer, Wayfinder Lead, and /go execution receipts.
+     Items here are NOT pre-committed tickets; they are re-evaluated from latest `main` each epoch. -->
+- `[seed]` Physics & collision integration boundary with ECS
+- `[emergent from Epoch 2]` GPU resource lifetime leaks under rapid scene reload
+- `[emergent from Epoch 3]` Editor gizmo & debug overlay architecture
 
-## 4. Budget & Concurrency Guardrails
-- `milestone`: `<M-goal-slug>`
-- `max_rounds`: `10`
-- `max_parallel_tracks`: `auto` (bounded by `min(available_bus_slots, file_disjoint_frontier_tracks)`)
-- `allow_racing`: `false` (or `gated` — max 2 lightweight spikes only when irreversible or >= 30% impact)
+## 5. Out of Scope (Pruned Tangents)
+<!-- Explicitly pruned by Horizon Explorer / Wayfinder Lead to prevent scope explosion,
+     with a one-line rationale so future epochs do not rediscover them. -->
+- Networking / multiplayer sync: outside single-player engine North Star.
+
+## 6. Swarm Budget & Circuit-Breaker Guardrails
+- `max_epochs`: `unlimited` (or integer cap if bounded; long-horizon goals rely on stall/regress circuit breakers rather than a small fixed round cap)
+- `max_parallel_tracks`: `auto` (`min(available_bus_slots, file_disjoint_execution_tracks)`, spare slots allocated to Track A exploration)
+- `allow_racing`: `gated` (max 2 lightweight spikes only for irreversible or `>= 30%` impact choices)
 - `max_stalled_rounds`: `2`
-- `merge_policy`: `direct_if_disjoint` (coupled cross-track PRs route to 1 dedicated `Consolidator`)
-- `overnight_poll`: `disabled` (or `enabled` via `bus poll`)
-
-## 5. Escalation Triggers (Pause & Label `ready-for-human`)
-- Two consecutive `STALLED` rounds or unrecoverable `REGRESS`.
-- Fundamental product positioning or external-account/credential decision required.
+- `merge_policy`: `direct_if_disjoint` (disjoint tracks self-merge to `main`; coupled tracks use 1 dedicated `Consolidator`)
+- `overnight_poll`: `disabled` (or `enabled`, zero-token `bus poll` wakeups)
 ```
 
-## 2. Round Ledger Comment Template
-
-Append one compact comment to the Goal Issue at the end of every round (Step 3):
+## 2. Epoch Ledger Comment Template (Appended Every Step 4)
 
 ```markdown
-### Round N — `<CONVERGED | PROGRESS | REGRESS | STALLED>`
-- **Tracks Dispatched**: `K` (`track-a` PR #101 MERGED; `track-b` PR #102 MERGED)
-- **Fitness Delta**:
-  - `tests`: 12 failing -> 0 failing
-  - `frame_time_p95`: 24.5 ms -> 18.2 ms
-- **Judge Evidence**: `<CI run URL / benchmark JSON summary / visual-evidence link>`
-- **Evolution Signal**: `NONE` (or `DISPATCHED via bus relay -> skill-evolver` with 1-line reason)
-- **Next Action**: `<Start Round N+1 | Hand off L0 via bus parent handoff | Halt & label ready-for-human | Done>`
+### Epoch N — `<CONVERGED | EPOCH_ADVANCED | PROGRESS | REGRESS | STALLED>`
+- **Exploration Track (Track A)**: `<Sub-directions discovered / Wayfinder maps refined / ADRs & Specs landed>`
+- **Execution Track (Track B)**: `K` tracks (`track-a` PR #101 MERGED; `track-b` PR #102 MERGED)
+- **Fitness & Capability Delta**:
+  - `tests`: 100% green (`just ci`)
+  - `new_capability`: <concise observable capability now live on `main`>
+- **Emergent Signals Fed Back to Living Fog**:
+  - <new module, bottleneck, or architectural question surfaced during this epoch>
+- **Audit Evidence**: `<CI run URL / benchmark JSON summary / North Star Auditor verdict>`
+- **Skill Evolution Signal**: `NONE` (or `dispatched skill-evolver via bus relay` + one-line reason)
+- **Next Action**: `<Re-Horizon Epoch N+1 | Continue Track B | bus parent handoff | Circuit-break ready-for-human | Converged>`
 ```
 <!-- PENGJ_TEMPLATE_END -->
