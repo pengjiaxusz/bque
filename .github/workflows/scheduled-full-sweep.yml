@@ -1,4 +1,4 @@
-# [SCHEDULED FULL SWEEP] Runs every 30 minutes on the default branch. Compares HEAD against CI_FULL_GREEN_SHA; exits in ~5s when unchanged.
+# [SCHEDULED FULL SWEEP] Runs every 30 minutes on the default branch. A 5-second watermark check compares HEAD against CI_FULL_GREEN_SHA; when unchanged it exits immediately with zero compute cost. When new commits exist, all partitions and shards run in parallel (including slow/GUI/E2E tests).
 name: Scheduled Full Sweep
 
 on:
@@ -28,7 +28,6 @@ jobs:
     uses: pengjiaxusz/pengj-templates/.github/workflows/scheduled-full-sweep-reusable.yml@main
     with:
       project_slug: bque
-      default_branch: main
       submodules: false
       force: ${{ inputs.force || false }}
     secrets:

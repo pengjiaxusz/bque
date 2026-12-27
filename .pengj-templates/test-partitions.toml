@@ -1,26 +1,31 @@
 # PENGJ_TEMPLATE_START
-# .pengj-templates/test-partitions.toml — declarative test partitions (single source of truth for local and CI)
+# .pengj-templates/test-partitions.toml — declarative test partitions (single source of truth for local & CI)
 #
 # [template-managed block] `update` replaces only what sits between START and END;
 # the configuration below belongs to this project and is never overwritten.
 #
 # How it works:
-#   - Local: `just test-part <partition>` / `just test-affected` / `just list-partitions`
-#   - CI: `pengj-templates-cli test-part plan --format gha-matrix` reads the `Cargo.toml`
-#     reverse-dependency graph and schedules affected partitions in parallel.
-#   - Zero-config default: if no `[[partition]]` is declared below, all non-excluded workspace
-#     crates fall into a single `default` partition.
-#   - Fallback: newly added crates not listed below fall into `fallback_partition` with a warning.
+#   - Local: `just test-part <name>` / `just test-affected` / `just test-affected-closure` / `just list-partitions`
+#   - CI: `pengj-templates-cli test-part plan --format gha-matrix` expands transitive reverse
+#     dependencies from `Cargo.toml` and schedules only affected partitions in parallel.
+#   - Zero-config default: if no `[[partition]]` is defined below, every non-excluded workspace
+#     crate is automatically grouped into a single `default` partition.
+#   - Unregistered crates are routed to `fallback_partition` with a warning so new crates are
+#     never silently skipped.
 #
 # Available fields per `[[partition]]`:
-#   name              — unique partition identifier (shown in the CI job name)
-#   description       — optional description
+#   name              — unique partition identifier (shown in CI job name)
+#   description       — optional human-readable summary
 #   packages          — list of Cargo package names in this partition
-#   features          — optional features passed via `--features`
-#   prebuild_packages — optional packages to `cargo build -p` before running tests
-#   probe             — optional pre-flight probe `{ package = "...", test = "..." }`
-#   apt_packages      — optional Linux apt packages installed only for this partition
-#   env               — optional environment variables injected at test runtime
+#   features          — optional Cargo feature list passed via `--features`
+#   prebuild_packages — optional packages built via `cargo build -p` before tests (e.g. cdylib)
+#   probe             — optional `{ package = "...", test = "..." }` probe run before the suite
+#   apt_packages      — optional Linux apt packages installed only for this partition in CI
+#   env               — optional map of environment variables injected when running this partition
+#   shards            — optional parallel shard count (>= 2 expands to `--partition slice:i/N` in `gha-matrix`)
+# Optional `[[module_filter]]` entries map `{ path_prefix, package, filter }` for fine-grained module pruning inside huge crates.
+# Scaling defaults: split into `[[partition]]` once workspace reaches >= 4 crates (separate pure-CPU core from heavy/GPU/integration suites),
+# enable `cargo-hakari` (`.config/hakari.toml`) at >= 5 crates, and keep `extra_apt_packages` aligned across ci.yml / scheduled-full-sweep.yml / cache-warmer.yml.
 # PENGJ_TEMPLATE_END
 
 # Packages excluded from nextest
