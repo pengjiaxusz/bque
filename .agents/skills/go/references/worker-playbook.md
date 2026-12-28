@@ -24,7 +24,7 @@
 - Merge conflict-free slice branches onto the integration branch (if merge conflicts arise, report to `Go Commander` to dispatch `Merger` or bounce drift rebases back to the owning `Implementer`).
 - Open the Draft PR linking closing references for the parent Spec and all child tickets; when changes match `.github/visual-manifest.toml` `ui_paths`, include visual evidence or `[skip-visual: <reason>]` in the initial PR body.
 - Acquire **one** warm worker for the unified `Verify ↔ Fix` cycle via `devbox acquire --owner <run-owner> ...` and return `run_id` + `owner` in the receipt to `Go Commander`.
-- Keep the lease continuously across the entire cycle; release via `devbox release` ONLY when verification is all-green and ready to close, or on wave-boundary `【auto-resume】` / user `handoff`.
+- Keep the lease continuously across the entire cycle; release via `devbox release` ONLY when verification is all-green and ready to close, or on wave-boundary checkpoint handover / user `handoff`.
 
 ## 5. `Verifier` — Remote Build, Lockfile & Rebase Verification
 
