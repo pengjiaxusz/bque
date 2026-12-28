@@ -75,6 +75,11 @@ Check whether the target project has `.pengj-templates/manifest.json`:
    - **Files with managed blocks (`PENGJ_TEMPLATE_START/END`)**: Managed block is replaced in place; user-owned area outside is preserved.
    - **TOML / JSON (`.cargo/config.toml`, `package.json`)**: Structured union merge.
    - **Unmanaged modified files**: Flagged as `conflicted` and skipped (never silently overwritten).
+3. **Standard Rust Layer Completeness Check (Mandatory for Rust repos)**:
+   - Every managed Rust repository (`Cargo.toml` present) MUST carry scheduled CI sweep and scheduled auto-release as baseline capabilities:
+     - **Public Rust repos**: verify `.pengj-templates/manifest.json` includes `rust-ci`, `release`, and `auto-release` (providing 30-min `scheduled-full-sweep.yml`, `cache-warmer.yml`, `release.yml`, and `scheduled-auto-release.yml`). If any is missing, run `pengj-templates-cli add-layer --dir <project-dir> --layers <missing-layers>` (repositories not yet publishing can keep the scaffold and set `enabled = false` in `.pengj-templates/auto-release.toml`).
+     - **Private Rust repos**: verify `ci-worker` and `auto-release` are configured and `<owner>/<repo>` is registered in `<owner>/ci-worker` variable `TARGET_REPOS` so scheduled full sweep and auto-release run via the org proxy without burning private Actions minutes.
+     - **Submodule check**: if `.gitmodules` exists, ensure `cache-warmer.yml` uses `submodules: "recursive"` and `scheduled-full-sweep.yml` uses `submodules: true` alongside any required `extra_apt_packages`.
 
 ### 2B. Adopt Mode (Adoption & Recommendation for New/Existing Projects)
 

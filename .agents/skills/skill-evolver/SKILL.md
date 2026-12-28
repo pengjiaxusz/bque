@@ -1,18 +1,18 @@
 ---
 name: skill-evolver
 description: >-
-  Dedicated fresh-context subagent / async bus-relay skill for upstream-first engineering & UI skill self-iteration: distills human critiques, S0/S1 regressions, or recurring QA/review/tooling failures into first-principles rules or static lint gates, updates the upstream single source of truth (template repo, static gate, or upstream framework repo—never patching downstream .agents/skills/ directly), enforces lazy triggering and anti-bloat deduplication, hot-syncs back into the active downstream workspace, and returns a <= 5-line receipt.
+  Dedicated fresh-context subagent / async worker skill for upstream-first engineering & UI skill self-iteration: distills human critiques, S0/S1 regressions, or recurring QA/review/tooling failures into first-principles rules or static lint gates, updates the upstream single source of truth (template repo, static gate, or upstream framework repo—never patching downstream .agents/skills/ directly), enforces lazy triggering and anti-bloat deduplication, hot-syncs back into the active downstream workspace, and returns a <= 5-line receipt.
   Triggers: /skill-evolver, skill-evolver, ui-skill-evolver, evolve skill, distill lesson, self-iterate skill.
 ---
 
 <!-- PENGJ_TEMPLATE_START -->
 # Skill Evolver — Unified Upstream Self-Iteration Subagent
 
-Turns recurring engineering failures, gate escapes, and human critiques (both general engineering and UI/UX) into permanent, first-principles upgrades in the **upstream single source of truth**—without polluting the main working agent's context or blocking active `/goal` / `/go` pipelines.
+Turns recurring engineering failures, gate escapes, and human critiques (both general engineering and UI/UX) into permanent, first-principles upgrades in the **upstream single source of truth**—without polluting the main working agent's context or blocking active `/go` pipelines.
 
 ## 1. Isolation & Invocation Contract
 
-- **Always a Dedicated Fresh Context (Zero Main-Loop Blocking)**: Never run upstream skill editing, template syncing, or cross-repo git operations inside the main feature/refactor/goal agent. Dispatch either a fresh `Local Subagent` (under `/go`) or fire-and-forget via `bus relay --weight small` (under `/goal`), passing only a **<= 10-line Lesson Payload**:
+- **Always a Dedicated Fresh Context (Zero Main-Loop Blocking)**: Never run upstream skill editing, template syncing, or cross-repo git operations inside the main feature/refactor agent. Dispatch either a fresh `Local Subagent` (under `/go`) or an async external worker session (when configured by the host), passing only a **<= 10-line Lesson Payload**:
   ```markdown
   - Domain: <gate_tooling | workflow | ui_design | framework>
   - Source: <human_critique | independent_judge | ux_critic | parity_qa | code_review | ci_failure>
@@ -45,7 +45,7 @@ Clean, one-shot green runs incur **0 evolution tokens**. Before touching any ups
 | :--- | :--- | :--- |
 | Underlying defaults, easy-to-misuse APIs, or cross-layer leaks (e.g., silent failures, framework defaults colliding with game/app windows) | Upstream UI/engine framework repo or shared runtime crate | **Pit-of-Success default/API hardening first** (make wrong usage unrepresentable or fail loudly) |
 | Mechanically checkable static or runtime invariants (lints, hardcoded colors, audio/input/window sensory probes, commit/lang/lockfile rules) | Template static gate (`crates/gate`) / CI lint / framework runtime invariant probe | **Static gate or 0-token runtime probe first** (shrink prose to a 1-line pointer) |
-| General engineering workflow, review, QA, verification, or multi-agent blind spots | Top-level template repo (`AGENTS.md`, `go`, `goal`, `code-review`, `qa-accept`, `verify-routing`) or `agent-bus` | Tighten gate / checklist item |
+| General engineering workflow, review, QA, verification, or multi-agent blind spots | Top-level template repo (`AGENTS.md`, `go`, `code-review`, `qa-accept`, `verify-routing`) | Tighten gate / checklist item |
 | Cross-framework UI visual/interaction principles or antipatterns | Top-level template repo (`ui-design` L0: `14-antipatterns.md`, `13-audit-rubric.md`, or matching shard) | Concise principle + good/bad contrast |
 | Framework-specific widget selection, density, overlay, or API constraints | Framework template layer (e.g., `unbound-ui-design`) or upstream UI/engine repo | Matching framework reference shard |
 

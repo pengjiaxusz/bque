@@ -128,6 +128,17 @@ User invokes with a map (URL or number). A ticket is **optional**: without one, 
 
 The user may run unblocked tickets in parallel, so expect other sessions to be editing the tracker concurrently.
 
+## Four-State Freeze Buffer & Projects V2 Control Plane
+
+When the repository uses a GitHub Projects V2 board (`gh-issue-ops.mjs project-init`), decision and implementation tickets follow a strict four-state freeze buffer (`Drafting → Frozen → In Progress → Done`) with deterministic state guards:
+
+- **Initialize & link**: `project-init --title "<Board>"` provisions the 4-state `Status` field (`Drafting`, `Frozen`, `In Progress`, `Done`) and custom fields (`Domain`, `Work Type`, `Scope Lock`, `Phase`); `project-link --issue <N> --status Drafting --domain <d> --work-type <Feature|Debt-Refactor|Meta-CI|Spike> --scope-lock <scope> --phase <p>` attaches issues in `Drafting`.
+- **Freeze (`Drafting → Frozen`)**: `gh-issue-ops.mjs freeze <issue>` validates that the issue is in `Drafting`, has clear acceptance criteria (`## Acceptance criteria` checklist), and declares a `Scope Lock` before freezing it for dispatch.
+- **Unfreeze (`Frozen → Drafting`)**: `gh-issue-ops.mjs unfreeze <issue> --reason "<why>"` is allowed only before an issue enters `In Progress`.
+- **Claim (`Frozen → In Progress`)**: `gh-issue-ops.mjs claim <issue>` strictly rejects `Drafting` drafts and blocked issues, assigns the issue, and moves it to `In Progress`.
+- **Complete (`In Progress → Done`)**: `gh-issue-ops.mjs complete <issue> [--close]` transitions to the irreversible terminal `Done` state.
+- **Disjoint-scope Frontier & Milestone Progress**: use `gh-issue-ops.mjs frontier --status Frozen --disjoint-scopes --max <N> --json` to pull the maximum conflict-free parallel batch, and `gh-issue-ops.mjs milestone-progress --json` to track per-milestone 4-state counts and `Work Type` ratios.
+
 ## /go Non-Stop Relay Override Contract
 
 All HITL, charting-stop, and one-ticket-per-session rules above remain strictly active for manual `/wayfinder` invocations. When invoked under **`go` (Tier C)**, the following **4 stop points are automatically lifted**:

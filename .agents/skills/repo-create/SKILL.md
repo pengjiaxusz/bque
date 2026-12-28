@@ -22,7 +22,7 @@ Before creating the repository, confirm any unspecified items (skip items the us
 | **Owner / Org** | Ask or infer from context (personal account vs organization) | Personal account or target organization (e.g. `my-org`) |
 | **Repository Name** | `kebab-case` lowercase slug (e.g. `my-app`) | Any valid GitHub repo name |
 | **Project Archetype** | Pick one of the 3 Rust presets (`rust-cli` by default when omitted):<br>- `rust-cli`: single-crate Rust CLI tool<br>- `rust-lib-workspace`: multi-crate Rust library workspace<br>- `rust-desktop-app`: heavyweight Rust desktop application | Omit `--archetype` and pass `--layers <l1,l2,...>` for non-Rust or fully custom layer sets |
-| **Visibility Track** | `public` for open-source tools/libraries/apps; `private` for closed repositories | `public` (wires `rust-ci` + `release` + optional `auto-release`) / `private` (wires `ci-worker` + optional `auto-release`, registers `<owner>/<name>` in `<owner>/ci-worker` `TARGET_REPOS`, removes local `.github/workflows/*.yml` while preserving `test-partitions.toml` & `ci-worker.toml`) |
+| **Visibility Track** | `public` for open-source tools/libraries/apps; `private` for closed repositories | `public` (wires `rust-ci` + `release` + `auto-release`) / `private` (wires `ci-worker` + `auto-release`, registers `<owner>/<name>` in `<owner>/ci-worker` `TARGET_REPOS`, removes local `.github/workflows/*.yml` while preserving `test-partitions.toml` & `ci-worker.toml`) |
 | **Extra Overlay Layers** | None (UI framework layers such as `unbound-ui` stay opt-in) | `--extra-layers unbound-ui,subrepo` (or `--layers` alongside `--archetype`) to overlay extra atomic layers without losing the preset |
 | **Rust Toolchain & Tests** | `nightly` + `edition = "2024"` + `cargo-nextest` (mandatory default) | `stable` or pinned version only when explicitly required |
 | **Primary Language (`repo_lang`)** | `--repo-lang zh` (Chinese docs, commit subjects & CI workflow gate) | `--repo-lang en` (all-English, zero Han characters); add `--chinese` for Chinese identifiers |
@@ -37,7 +37,7 @@ All three Rust archetypes automatically include the 6 base layers (`common, just
 | Archetype | `public` Track Layers | `private` Track Layers | Default Options |
 | :--- | :--- | :--- | :--- |
 | `rust-cli` | base + `worktree, bque, rust, rust-ci, release, auto-release` | base + `worktree, bque, rust, ci-worker, auto-release` | `desktop_app=false`, public: `release_mode="cli"` |
-| `rust-lib-workspace` | base + `worktree, bque, rust-workspace, rust-ci, release` | base + `worktree, bque, rust-workspace, ci-worker` | `desktop_app=false`, public: `release_mode="library"` |
+| `rust-lib-workspace` | base + `worktree, bque, rust-workspace, rust-ci, release, auto-release` | base + `worktree, bque, rust-workspace, ci-worker, auto-release` | `desktop_app=false`, public: `release_mode="library"` |
 | `rust-desktop-app` | base + `worktree, bque, rust-workspace, visual-delivery, delta-release, rust-ci, release, auto-release` | base + `worktree, bque, rust-workspace, visual-delivery, delta-release, ci-worker, auto-release` | `desktop_app=true`, public: `release_mode="desktop"` |
 
 ## 2. One-Command Bootstrap Script
